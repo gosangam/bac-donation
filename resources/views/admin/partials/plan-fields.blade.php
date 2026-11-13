@@ -71,11 +71,14 @@
                 data-fetch-plans="{{ $gatewayKey }}"
                 data-target="{{ $field }}-{{ $plan?->id ?? 'new' }}">Fetch from {{ ucfirst($gatewayKey) }}</button>
       </div>
-      <input name="{{ $field }}" id="{{ $field }}-{{ $plan?->id ?? 'new' }}" placeholder="{{ $placeholder }}"
-             list="{{ $field }}-{{ $plan?->id ?? 'new' }}-options"
-             value="{{ old($field, $plan?->gatewayPlanId($gatewayKey)) }}"
-             class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs">
-      <datalist id="{{ $field }}-{{ $plan?->id ?? 'new' }}-options"></datalist>
+      <div class="relative" data-plan-combobox>
+        <input name="{{ $field }}" id="{{ $field }}-{{ $plan?->id ?? 'new' }}" placeholder="{{ $placeholder }}"
+               autocomplete="off" role="combobox" aria-expanded="false"
+               value="{{ old($field, $plan?->gatewayPlanId($gatewayKey)) }}"
+               class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs">
+        <ul id="{{ $field }}-{{ $plan?->id ?? 'new' }}-options" role="listbox"
+            class="hidden absolute z-20 left-0 right-0 mt-1 max-h-60 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg text-xs"></ul>
+      </div>
       <p class="text-xs text-slate-500 mt-1" data-plans-status="{{ $field }}-{{ $plan?->id ?? 'new' }}"></p>
     </div>
   @endforeach

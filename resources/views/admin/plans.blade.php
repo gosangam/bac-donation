@@ -46,8 +46,59 @@
   </section>
 
   <script>
-    // Populates a datalist from the gateway's own plan list. A datalist keeps the
-    // field free-text, so an id can still be pasted if the gateway call fails.
+    // Custom searchable dropdown fed by the gateway's own plan list. The input stays
+    // free-text, so an id can still be pasted if the gateway call fails.
+    function renderPlanOptions(input, query) {
+      const list = input._list;
+      const needle = query.trim().toLowerCase();
+      const matches = (input._plans || []).filter((plan) =>
+        !needle || plan.id.toLowerCase().includes(needle) || plan.label.toLowerCase().includes(needle));
+
+      list.innerHTML = '';
+      if (!input._plans?.length) {
+        closePlanOptions(input);
+        return;
+      }
+      if (!matches.length) {
+        const empty = document.createElement('li');
+        empty.className = 'px-3 py-2 text-slate-500';
+        empty.textContent = 'No matching plans';
+        list.appendChild(empty);
+      }
+      for (const plan of matches) {
+        const item = document.createElement('li');
+        item.setAttribute('role', 'option');
+        item.className = 'px-3 py-2 cursor-pointer hover:bg-slate-100 border-b border-slate-100 last:border-0';
+        item.innerHTML = '<div class="font-medium text-slate-900"></div><div class="font-mono text-slate-500"></div>';
+        item.children[0].textContent = plan.label || plan.id;
+        item.children[1].textContent = plan.id;
+        // mousedown fires before the input's blur, so the pick is not lost.
+        item.addEventListener('mousedown', (event) => {
+          event.preventDefault();
+          input.value = plan.id;
+          closePlanOptions(input);
+        });
+        list.appendChild(item);
+      }
+      list.classList.remove('hidden');
+      input.setAttribute('aria-expanded', 'true');
+    }
+
+    function closePlanOptions(input) {
+      input._list?.classList.add('hidden');
+      input.setAttribute('aria-expanded', 'false');
+    }
+
+    document.querySelectorAll('[data-plan-combobox] input').forEach((input) => {
+      input._list = input.parentElement.querySelector('ul');
+      input.addEventListener('focus', () => input._plans && renderPlanOptions(input, ''));
+      input.addEventListener('input', () => input._plans && renderPlanOptions(input, input.value));
+      input.addEventListener('blur', () => closePlanOptions(input));
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') closePlanOptions(input);
+      });
+    });
+
     document.querySelectorAll('[data-fetch-plans]').forEach((button) => {
       button.addEventListener('click', async () => {
         const gateway = button.dataset.fetchPlans;
@@ -70,20 +121,18 @@
 
           if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
 
-          list.innerHTML = '';
-          for (const plan of data.plans) {
-            const option = document.createElement('option');
-            option.value = plan.id;
+          input._plans = data.plans.map((plan) => {
             const money = plan.amount != null
               ? new Intl.NumberFormat(plan.currency === 'INR' ? 'en-IN' : 'en-US',
                   { style: 'currency', currency: plan.currency }).format(plan.amount / 100)
               : null;
-            option.label = [plan.name, money, plan.cadence].filter(Boolean).join(' · ');
-            list.appendChild(option);
-          }
+            return { id: plan.id, label: [plan.name, money, plan.cadence].filter(Boolean).join(' · ') };
+          });
+          input._list = list;
+          renderPlanOptions(input, '');
 
           status.textContent = data.plans.length
-            ? `${data.plans.length} plan(s) — click the field to choose.`
+            ? `${data.plans.length} plan(s) — search or pick one.`
             : 'No recurring plans exist in that gateway yet.';
           if (data.plans.length) input.focus();
         } catch (error) {
