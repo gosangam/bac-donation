@@ -48,7 +48,7 @@
       @endif
       <div class="flex flex-wrap gap-x-6 gap-y-2 text-white/50">
         @if ($org['website'])<a href="{{ $org['website'] }}" class="hover:text-white">Website</a>@endif
-        <a href="{{ route('checkout.choose') }}#give" class="hover:text-white">Donate</a>
+        <a href="{{ route('checkout.choose') }}" class="hover:text-white">Donate</a>
         @guest<a href="{{ route('login') }}" class="hover:text-white">My donations</a>@endguest
         <span>© {{ now()->year }} {{ $org['name'] }}</span>
       </div>

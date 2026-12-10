@@ -1,12 +1,14 @@
 @extends('layouts.app')
-@section('title', 'Give')
+@section('title', 'Donate')
 
-{{-- The public front door. Guests get the full story — who we are, what a gift
-     does, then the giving itself; signed-in donors came to give, so they get a
-     short header and go straight to it. The giving forms are identical for both.
+{{-- The front door, and nothing but the giving: one multi-step form, then photos
+     of animals recently helped. Everything the donor needs to decide is a step
+     away, so the page carries no copy beyond a heading and a line of reassurance.
 
-     Copy is deliberately free of numbers: counts of animals treated or costs
-     per meal belong here only once they come from the trust's own records. --}}
+     The form posts to the same checkout.start the old two-page flow used, so
+     validation, identity-proof rules and gateway hand-off are unchanged. A
+     rejected submit comes back here with old input and opens at the step that
+     holds the first error. --}}
 @php
   $org = config('payments.org');
   $taxNote = collect([
@@ -14,147 +16,61 @@
     filled($org['registration_12a'] ?? null) ? '12A' : null,
   ])->filter()->implode(' & ');
 
-  $work = [
-    ['Rescue & emergency care', 'Dogs hit by traffic, monkeys caught in wires or wounded in fights — we answer the call, reach them where they are and bring them in for treatment.',
-      '<path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10Z"/><path d="M12 8v6M9 11h6"/>'],
-    ['Treatment & recovery', 'Wound care, fractures, infections and mange are treated until the animal is strong enough to go home to its own street or troop.',
-      '<path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z"/>'],
-    ['Feeding the hungry', 'In the heat of summer and the cold of winter, food runs short. We feed the dogs and monkeys who depend on the streets and ghats of Vrindavan.',
-      '<path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M8 7c0-1.5 1-2 1-3M12 7c0-1.5 1-2 1-3M16 7c0-1.5 1-2 1-3"/>'],
-    ['Sterilisation & vaccination', 'Anti-rabies vaccination and humane sterilisation keep the animal population healthy and make the streets safer for animals and pilgrims alike.',
-      '<path d="m18 2 4 4M17 7l-9.5 9.5M14 4l6 6M3 21l3.5-3.5M6.5 14.5l3 3M9 12l3 3"/>'],
-  ];
+  $money = fn (int $minor) => \App\Support\Money::format($minor, $currency);
 
-  $promises = [
-    ['Receipt', 'in your inbox', 'A PDF receipt with our PAN'.($taxNote ? " and {$taxNote} registration" : '').' is emailed the moment your payment clears — for one-time contributions and every monthly renewal.'],
-    ['No account', 'needed to give', 'Give as a guest. We set up a donor account for your email afterwards so every receipt stays in one place.'],
-    ['Secure', 'payments', 'Payments go through Razorpay, Stripe or PayPal. Your card details never reach us.'],
-    ['Cancel', 'any time', 'Monthly gifts can be cancelled from your donor dashboard whenever you like, with no questions asked.'],
+  // Which step each posted field lives on, so a server-side rejection can
+  // reopen the form where the problem is rather than on step one.
+  $stepFields = [
+    1 => ['kind', 'plan', 'amount', 'currency'],
+    2 => ['name', 'email', 'phone'],
+    3 => ['address_line1', 'address_line2', 'city', 'state', 'postal_code', 'country', 'id_type', 'id_number'],
+    4 => ['purpose', 'dedication_type', 'dedication_name', 'donor_message', 'gateway'],
   ];
+  $startStep = 1;
+  foreach ($stepFields as $number => $fields) {
+    if ($errors->hasAny($fields)) { $startStep = $number; break; }
+  }
 
-  $faqs = [
-    ['Is my donation tax-deductible?',
-      'Donations in rupees are eligible for deduction under Section 80G of the Income Tax Act'.($org['registration_80g'] ? ', vide registration '.$org['registration_80g'] : '').'. Your receipt carries everything you need to claim it, and we report it to the Income Tax Department — which is why we ask for an identity proof on rupee donations.'],
-    ['Do I need to create an account?',
-      'No. Fill in your details and pay. Once the payment clears we create an account for your email and send you a link to set a password, so you can download receipts later.'],
-    ['Can I give from outside India?',
-      'Yes — switch the currency to USD and pay by card through Stripe or PayPal. Indian tax deductions apply only to Indian taxpayers, so identity proof is optional for these gifts.'],
-    ['How do I stop a monthly donation?',
-      'Sign in with the email you donated from, open Subscriptions and choose Cancel. No further payments are taken.'],
-    ['I paid but haven\'t received a receipt.',
-      'Receipts are sent as soon as the payment provider confirms the payment, which is usually within a minute. Check your spam folder, or sign in to download it. Still stuck? Write to '.$org['email'].'.'],
-  ];
+  $hasMonthly = $plans->isNotEmpty();
+  $oldKind = old('kind');
+  $kind = ($oldKind === 'plan' && $hasMonthly && $plans->contains('slug', old('plan'))) ? 'plan' : 'one_off';
+  $selectedPlan = $kind === 'plan' ? old('plan') : null;
+  // Presets are minor units; old('amount') is too, since that is what is posted.
+  $selectedAmount = $oldKind ? (int) old('amount') : ($presets[1] ?? $presets[0] ?? null);
+
+  $needsId = $currency === 'INR';
+  $dedicationType = old('dedication_type', '');
+  $optionalOpen = $dedicationType !== '' || filled(old('purpose')) || filled(old('donor_message'))
+    || $errors->hasAny(['purpose', 'dedication_type', 'dedication_name', 'donor_message']);
 @endphp
 
 @section('landing')
-  @guest
-    {{-- ── Hero ─────────────────────────────────────────────────────────── --}}
-    <section class="relative border-b-[6px] border-accent bg-gradient-to-b from-blush to-white">
-
-      <div class="relative mx-auto max-w-4xl px-4 pb-24 pt-16 text-center sm:px-6 sm:pb-32 sm:pt-24">
-        <p class="inline-flex items-center gap-2 rounded-full border border-line bg-white/70 px-4 py-1.5 text-sm text-ink">
-          <svg class="h-4 w-4 text-primary" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="10" r="2.2"/><circle cx="9.5" cy="5.5" r="2.2"/><circle cx="14.5" cy="5.5" r="2.2"/><circle cx="19" cy="10" r="2.2"/><path d="M12 10.5c3 0 6 4.2 6 6.7 0 2-1.6 2.8-3.2 2.3-1-.3-1.8-.7-2.8-.7s-1.8.4-2.8.7C7.6 20 6 19.2 6 17.2c0-2.5 3-6.7 6-6.7Z"/></svg>
-          Vrindavan, Braj{{ $taxNote ? " · {$taxNote} registered" : '' }}
-        </p>
-
-        <h1 class="mt-7 text-4xl font-semibold leading-[1.1] tracking-[-0.02em] sm:text-6xl">
-          Care for the dogs and monkeys of Vrindavan
+  <section class="bg-gradient-to-b from-blush to-white">
+    <div class="mx-auto max-w-2xl px-4 pb-14 pt-8 sm:px-6 sm:pt-12">
+      <div class="text-center">
+        <h1 class="text-3xl font-semibold leading-tight tracking-[-0.02em] sm:text-4xl">
+          Help the innocent animals of Vrindavan
         </h1>
-        <p class="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-stone-600">
-          We rescue, treat and feed the street dogs and monkeys who share Braj with its pilgrims.
-          Give once or every month — <strong class="font-semibold text-ink">no account needed</strong>,
-          and your receipt is emailed straight away.
-        </p>
-
-        {{-- Stacked full-width on phones, side by side from sm up. --}}
-        <div class="mx-auto mt-9 flex max-w-xs flex-col gap-3 sm:max-w-none sm:flex-row sm:justify-center">
-          <a href="#plans" class="btn-primary">Become a regular donor</a>
-          <a href="#one-time" class="btn-secondary">Donate once</a>
-        </div>
-        <p class="mt-6 text-sm text-stone-500">
-          Given before? <a href="{{ route('login') }}" class="font-medium text-ink underline-offset-4 hover:underline">Sign in</a> to see your receipts.
+        <p class="mt-3 text-[15px] text-stone-600">
+          Rescue, treatment and food for the animals who have no one else.
         </p>
       </div>
-    </section>
 
-    {{-- ── About ────────────────────────────────────────────────────────── --}}
-    <section id="about" class="scroll-mt-20 border-t border-line/70">
-      <div class="mx-auto grid max-w-6xl gap-8 px-4 py-20 sm:px-6 md:grid-cols-[1fr_2fr] md:py-28">
-        <div><span class="eyebrow">About us</span></div>
-        <div>
-          <p class="text-2xl font-medium leading-snug tracking-[-0.01em] sm:text-[32px] sm:leading-[1.35]">
-            {{ $org['name'] }} looks after the animals no one owns — the street dogs and the monkeys of
-            Vrindavan, who live alongside its temples, lanes and ghats and have nowhere else to turn
-            when they are hurt or hungry.
-          </p>
-          <p class="mt-8 max-w-2xl text-[17px] leading-relaxed text-stone-600">
-            When an animal is injured or ill, our team goes to it, treats it, and cares for it until it is
-            well enough to return to the place it knows. Alongside rescue, we feed animals through the
-            hardest months and vaccinate and sterilise to keep the whole community healthy. Every rupee and
-            dollar you give goes into that care.
-          </p>
-          <a href="#give" class="btn-primary mt-9">Support our work</a>
-        </div>
-      </div>
-    </section>
+      <div class="mt-6">@include('partials.flash')</div>
 
-    {{-- ── Our work ─────────────────────────────────────────────────────── --}}
-    <section id="work" class="scroll-mt-20 bg-soft">
-      <div class="mx-auto max-w-6xl px-4 py-20 sm:px-6 md:py-28">
-        <div class="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-          <div>
-            <span class="eyebrow">Our work</span>
-            <h2 class="mt-5 max-w-xl text-3xl font-semibold leading-tight tracking-[-0.02em] sm:text-[40px] sm:leading-[1.3]">
-              Where your gift goes, every single day
-            </h2>
-          </div>
-          <a href="#give" class="btn-primary self-start md:self-auto">Make a donation</a>
-        </div>
-
-        <div class="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          @foreach ($work as [$title, $body, $icon])
-            <article class="card flex flex-col p-6">
-              <span class="grid h-11 w-11 place-items-center rounded-[3px] bg-primary text-accent">
-                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{!! $icon !!}</svg>
-              </span>
-              <h3 class="mt-8 text-lg font-semibold">{{ $title }}</h3>
-              <p class="mt-2 text-[15px] leading-relaxed text-stone-600">{{ $body }}</p>
-            </article>
-          @endforeach
-        </div>
-      </div>
-    </section>
-  @endguest
-
-  {{-- ── Give ───────────────────────────────────────────────────────────── --}}
-  <section id="give" class="scroll-mt-20 bg-gradient-to-b from-blush to-white">
-    <div class="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-24">
-      @include('partials.flash')
-
-      <div class="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-        @guest
-          <div>
-            <span class="eyebrow">Donate</span>
-            <h2 class="mt-5 text-3xl font-semibold leading-tight tracking-[-0.02em] sm:text-[40px] sm:leading-[1.3]">
-              Choose how you'd like to help
-            </h2>
-          </div>
+      {{-- Its own form, so it cannot be nested inside the donation form. --}}
+      <div class="mb-3 mt-6 flex items-center justify-between gap-4">
+        @auth
+          <a href="{{ route('dashboard') }}" class="text-sm text-stone-600 underline underline-offset-4 hover:text-primary">Your dashboard</a>
         @else
-          <div>
-            <h1 class="text-3xl font-semibold tracking-[-0.02em]">Make a donation</h1>
-            <p class="mt-2 text-stone-600">Give once, or set up a monthly gift that renews automatically.</p>
-            <a href="{{ route('dashboard') }}" class="mt-3 inline-block text-sm text-stone-600 underline underline-offset-4 hover:text-primary">Your dashboard</a>
-          </div>
-        @endguest
-
+          <span></span>
+        @endauth
         <form method="POST" action="{{ route('checkout.currency') }}"
-              class="inline-flex self-start rounded-[3px] border border-line bg-white p-1 md:self-auto" role="group"
-              aria-label="Giving currency">
+              class="inline-flex rounded-[3px] border border-line bg-white p-1" role="group" aria-label="Giving currency">
           @csrf
           @foreach (\App\Support\Currency::supported() as $code)
-            <button name="currency" value="{{ $code }}"
-                    @if ($code === $currency) aria-current="true" @endif
-                    class="rounded-[2px] px-4 py-2 text-sm font-semibold transition
+            <button name="currency" value="{{ $code }}" @if ($code === $currency) aria-current="true" @endif
+                    class="rounded-[2px] px-3.5 py-1.5 text-sm font-semibold transition
                            {{ $code === $currency ? 'bg-primary text-white' : 'text-stone-600 hover:text-primary' }}">
               {{ $code === 'INR' ? '₹ INR' : '$ USD' }}
             </button>
@@ -162,148 +78,524 @@
         </form>
       </div>
 
-      {{-- Monthly plans --}}
-      <div id="plans" class="mt-12 scroll-mt-24">
-        <h3 class="text-xl font-semibold">Give every month</h3>
-        <p class="mt-1 text-[15px] text-stone-600">A steady gift lets us plan feeding rounds and keep medicines stocked.</p>
+      <form id="give-form" method="POST" action="{{ route('checkout.start') }}" novalidate
+            class="card overflow-hidden shadow-[0_18px_40px_-28px_rgba(28,25,23,.35)]"
+            data-currency="{{ $currency }}" data-start-step="{{ $startStep }}"
+            data-restore="{{ $oldKind ? '0' : '1' }}">
+        @csrf
+        <input type="hidden" name="kind" value="{{ $kind }}">
+        <input type="hidden" name="plan" value="{{ $selectedPlan }}">
+        <input type="hidden" name="amount" value="{{ $selectedAmount }}">
+        <input type="hidden" name="currency" value="{{ $currency }}">
 
-        @if ($plans->isEmpty())
-          <div class="card mt-6 p-6 text-sm text-stone-600">
-            @auth
-              No plans are priced in {{ $currency }} yet. An administrator can add a
-              {{ $currency }} amount under Admin → Plans.
-            @else
-              Monthly giving isn't available in {{ $currency }} just now — a one-time
-              contribution below works perfectly.
-            @endauth
-          </div>
-        @else
-          <div class="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            @foreach ($plans as $plan)
-              <form method="GET" action="{{ route('checkout.details') }}"
-                    class="card group flex flex-col p-6 transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_12px_30px_-18px_rgba(19,42,19,.35)]">
-                <input type="hidden" name="kind" value="plan">
-                <input type="hidden" name="plan" value="{{ $plan->slug }}">
-                <input type="hidden" name="currency" value="{{ $currency }}">
-                <div class="text-[15px] font-medium text-primary">{{ $plan->name }}</div>
-                <div class="mt-5 text-4xl font-semibold tracking-[-0.02em]">{{ $plan->amountFormattedIn($currency) }}</div>
-                <div class="mt-1 text-sm text-stone-500">{{ $plan->cadence }}</div>
-                @if ($plan->description)
-                  <p class="mt-4 flex-1 text-[15px] leading-relaxed text-stone-600">{{ $plan->description }}</p>
-                @else
-                  <div class="flex-1"></div>
-                @endif
-                <button class="btn-primary mt-6 w-full">Choose</button>
-              </form>
+        {{-- Progress --}}
+        <div class="border-b border-line bg-stone-50/60 px-5 py-4 sm:px-8">
+          <ol class="grid grid-cols-4 gap-2 text-xs font-medium text-stone-400" aria-label="Progress">
+            @foreach (['Amount', 'You', 'Receipt', 'Pay'] as $index => $label)
+              <li data-progress="{{ $index + 1 }}">
+                <span class="block h-1 rounded-full bg-line transition-colors" data-progress-bar></span>
+                <span class="mt-1.5 block" data-progress-label>{{ $index + 1 }}. {{ $label }}</span>
+              </li>
             @endforeach
-          </div>
-        @endif
-      </div>
-
-      {{-- One-time --}}
-      <div id="one-time" class="mt-16 scroll-mt-24 grid gap-8 rounded-md bg-primary p-6 text-white sm:p-10 lg:grid-cols-[1fr_1.2fr] lg:items-center">
-        <div>
-          <span class="eyebrow text-white before:bg-accent">One-time contribution</span>
-          <h3 class="mt-4 text-2xl font-semibold leading-snug tracking-[-0.01em] sm:text-3xl">Give once, whenever you can</h3>
-          <p class="mt-3 max-w-md text-[15px] leading-relaxed text-white/70">
-            Every amount helps — a single gift can pay for a rescue, a course of treatment or a day of feeding.
-          </p>
+          </ol>
         </div>
 
-        <div class="rounded-md bg-white p-5 text-ink sm:p-6">
-          {{-- Presets are links, not buttons in the form below: as submit buttons
-               they sent a second, empty "amount" alongside the custom field's,
-               and Enter in that field submitted the first preset instead. --}}
-          <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            @foreach ($presets as $preset)
-              <a href="{{ route('checkout.details', ['kind' => 'one_off', 'currency' => $currency, 'amount' => \App\Support\Money::toDecimal($preset, $currency)]) }}"
-                 class="rounded-[3px] border border-line px-3 py-3 text-center text-sm font-semibold transition hover:border-primary hover:bg-soft">
-                {{ \App\Support\Money::format($preset, $currency) }}
-              </a>
-            @endforeach
-          </div>
+        <div class="px-5 py-6 sm:px-8 sm:py-8">
 
-          <form method="GET" action="{{ route('checkout.details') }}">
-            <input type="hidden" name="kind" value="one_off">
-            <input type="hidden" name="currency" value="{{ $currency }}">
-            <label for="custom-amount" class="field-label mt-5">Or enter an amount</label>
-            <div class="flex gap-2">
-              <input id="custom-amount" type="number" name="amount" step="0.01" min="1" required
-                     placeholder="{{ $currency === 'INR' ? '1000' : '25' }}" class="field flex-1">
-              <button class="btn-primary shrink-0">Continue</button>
+          {{-- ── 1 · Amount ───────────────────────────────────────────── --}}
+          <fieldset data-step="1" class="space-y-5">
+            <legend class="text-xl font-semibold" tabindex="-1">How would you like to give?</legend>
+
+            @if ($hasMonthly)
+              <div class="grid grid-cols-2 gap-1 rounded-[3px] bg-stone-100 p-1" role="group" aria-label="Frequency">
+                @foreach (['one_off' => 'Give once', 'plan' => 'Every month'] as $value => $label)
+                  <button type="button" data-kind="{{ $value }}"
+                          class="rounded-[2px] px-3 py-2.5 text-sm font-semibold transition">{{ $label }}</button>
+                @endforeach
+              </div>
+            @endif
+
+            <div data-panel="one_off" class="space-y-4">
+              <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                @foreach ($presets as $preset)
+                  <button type="button" data-preset="{{ $preset }}"
+                          class="rounded-[3px] border border-line px-3 py-3 text-sm font-semibold transition hover:border-primary">
+                    {{ $money($preset) }}
+                  </button>
+                @endforeach
+              </div>
+              <div>
+                <label for="custom-amount" class="field-label">Or enter an amount</label>
+                <div class="relative">
+                  <span class="pointer-events-none absolute inset-y-0 left-3 grid place-items-center text-sm text-stone-500">
+                    {{ $currency === 'INR' ? '₹' : '$' }}
+                  </span>
+                  <input id="custom-amount" type="text" inputmode="decimal" autocomplete="off"
+                         placeholder="{{ $currency === 'INR' ? '1000' : '25' }}" class="field !pl-7">
+                </div>
+              </div>
             </div>
-          </form>
+
+            @if ($hasMonthly)
+              <div data-panel="plan" class="grid gap-3 sm:grid-cols-2" hidden>
+                @foreach ($plans as $plan)
+                  <button type="button" data-plan="{{ $plan->slug }}" data-plan-amount="{{ $plan->amountFor($currency) }}"
+                          class="rounded-[3px] border border-line p-4 text-left transition hover:border-primary">
+                    <span class="block text-sm font-medium text-primary">{{ $plan->name }}</span>
+                    <span class="mt-1 block text-2xl font-semibold tracking-[-0.02em]">{{ $plan->amountFormattedIn($currency) }}</span>
+                    <span class="block text-xs text-stone-500">{{ strtolower($plan->cadence) }}</span>
+                    @if ($plan->description)
+                      <span class="mt-2 block text-sm leading-snug text-stone-600">{{ $plan->description }}</span>
+                    @endif
+                  </button>
+                @endforeach
+              </div>
+            @endif
+
+            <p class="min-h-[1.25rem] text-sm text-red-600" data-step-error role="alert">
+              @error('amount'){{ $message }}@enderror
+              @error('plan'){{ $message }}@enderror
+            </p>
+          </fieldset>
+
+          {{-- ── 2 · You ──────────────────────────────────────────────── --}}
+          <fieldset data-step="2" class="space-y-5" hidden>
+            <legend class="text-xl font-semibold" tabindex="-1">Who is giving?</legend>
+
+            @guest
+              {{-- Optional by design: nothing here is gated behind an account. --}}
+              <div class="flex flex-col gap-2 rounded-[3px] border border-line bg-soft px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                <span class="text-stone-700">Donated before? Sign in to fill this in for you.</span>
+                <a href="{{ route('login', ['from' => 'give']) }}" class="shrink-0 font-semibold text-primary underline-offset-4 hover:underline">Sign in</a>
+              </div>
+            @else
+              <p class="rounded-[3px] border border-line bg-stone-50 px-4 py-3 text-sm text-stone-600">
+                Signed in as <strong class="font-medium text-ink">{{ $user->email }}</strong>
+              </p>
+            @endguest
+
+            @foreach ([
+              ['name', 'Full name', 'text', 'name', $user->name],
+              ['email', 'Email', 'email', 'email', $user->email],
+              ['phone', 'Phone', 'tel', 'tel', $user->phone],
+            ] as [$field, $label, $type, $autocomplete, $value])
+              <div>
+                <label for="{{ $field }}" class="field-label">{{ $label }}</label>
+                <input id="{{ $field }}" type="{{ $type }}" name="{{ $field }}" value="{{ old($field, $value) }}"
+                       autocomplete="{{ $autocomplete }}" required class="field">
+                @error($field)<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+              </div>
+            @endforeach
+            <p class="text-xs text-stone-500">
+              No account needed. @guest We'll set one up for this email after you give, so your receipts stay in one place.@endguest
+            </p>
+          </fieldset>
+
+          {{-- ── 3 · Receipt details ──────────────────────────────────── --}}
+          <fieldset data-step="3" class="space-y-5" hidden>
+            <legend class="text-xl font-semibold" tabindex="-1">Where should we send the receipt?</legend>
+            <p class="-mt-2 text-xs text-stone-500">
+              These go on your {{ $taxNote ?: 'donation' }} receipt.
+              @if ($needsId) Rupee donations also need an identity proof, so the receipt can be reported to the Income Tax Department. @endif
+            </p>
+
+            <div>
+              <label for="address_line1" class="field-label">Address</label>
+              <input id="address_line1" type="text" name="address_line1" value="{{ old('address_line1', $user->address_line1) }}"
+                     autocomplete="address-line1" required class="field">
+              @error('address_line1')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+            </div>
+            <div>
+              <label for="address_line2" class="field-label">Address line 2 <span class="text-stone-400">(optional)</span></label>
+              <input id="address_line2" type="text" name="address_line2" value="{{ old('address_line2', $user->address_line2) }}"
+                     autocomplete="address-line2" class="field">
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2">
+              @foreach ([
+                ['city', 'City', $user->city, true, 'address-level2'],
+                ['state', 'State', $user->state, false, 'address-level1'],
+                ['postal_code', 'PIN / ZIP', $user->postal_code, true, 'postal-code'],
+              ] as [$field, $label, $value, $required, $autocomplete])
+                <div>
+                  <label for="{{ $field }}" class="field-label">{{ $label }}</label>
+                  <input id="{{ $field }}" type="text" name="{{ $field }}" value="{{ old($field, $value) }}"
+                         autocomplete="{{ $autocomplete }}" @if ($required) required @endif class="field">
+                  @error($field)<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                </div>
+              @endforeach
+              <div>
+                <label for="country" class="field-label">Country</label>
+                <select id="country" name="country" required autocomplete="country" class="field">
+                  @foreach (['IN' => 'India', 'US' => 'United States', 'GB' => 'United Kingdom', 'AE' => 'UAE', 'AU' => 'Australia', 'CA' => 'Canada', 'SG' => 'Singapore'] as $code => $label)
+                    <option value="{{ $code }}" @selected(old('country', $user->country ?? 'IN') === $code)>{{ $label }}</option>
+                  @endforeach
+                </select>
+              </div>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+              @include('partials.identity-proof', [
+                'type' => old('id_type', $user->id_type),
+                'number' => old('id_number', $user->id_number),
+                'required' => $needsId,
+                'label' => 'Identity proof',
+              ])
+            </div>
+          </fieldset>
+
+          {{-- ── 4 · Pay ──────────────────────────────────────────────── --}}
+          <fieldset data-step="4" class="space-y-5" hidden>
+            <legend class="text-xl font-semibold" tabindex="-1">Choose how to pay</legend>
+
+            <div class="flex items-center justify-between gap-4 rounded-[3px] bg-primary px-5 py-4 text-white">
+              <div>
+                <div class="text-xs font-semibold uppercase tracking-wider text-accent" data-summary-kind></div>
+                <div class="mt-1 text-2xl font-semibold tracking-[-0.02em]" data-summary-amount></div>
+              </div>
+              <button type="button" data-goto="1" class="shrink-0 text-sm text-white/80 underline underline-offset-4 hover:text-white">Change</button>
+            </div>
+
+            <div data-gateways class="grid gap-3 sm:grid-cols-3">
+              @foreach ($gatewayLabels as $key => $label)
+                <label data-gateway="{{ $key }}" hidden
+                       class="flex cursor-pointer items-center gap-3 rounded-[3px] border border-line bg-white px-4 py-3.5 hover:border-primary has-[:checked]:border-primary has-[:checked]:bg-soft">
+                  <input type="radio" name="gateway" value="{{ $key }}" class="accent-primary" disabled
+                         @checked(old('gateway') === $key)>
+                  <span class="text-sm font-medium text-ink">{{ $label }}</span>
+                </label>
+              @endforeach
+            </div>
+            @error('gateway')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
+            <p data-no-gateway hidden class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              No payment method can take this gift right now. Please choose a different option, or write to
+              <a href="mailto:{{ $org['email'] }}" class="font-medium underline">{{ $org['email'] }}</a>.
+            </p>
+
+            <details class="rounded-[3px] border border-line" @if ($optionalOpen) open @endif data-dedication>
+              <summary class="cursor-pointer list-none px-4 py-3 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden">
+                Add a dedication or note <span class="text-stone-400">(optional)</span>
+              </summary>
+              <div class="space-y-4 border-t border-line px-4 py-4">
+                <div class="grid gap-2 sm:grid-cols-3">
+                  @foreach (['' => 'No dedication'] + \App\Models\Transaction::DEDICATION_TYPES as $value => $label)
+                    <label class="flex cursor-pointer items-center gap-2.5 rounded-[3px] border border-line bg-white px-3 py-2.5 text-sm hover:border-primary has-[:checked]:border-primary has-[:checked]:bg-soft">
+                      <input type="radio" name="dedication_type" value="{{ $value }}" class="accent-primary"
+                             @checked($dedicationType === $value)>
+                      {{ $label }}
+                    </label>
+                  @endforeach
+                </div>
+
+                <div data-dedication-name @if ($dedicationType === '') hidden @endif>
+                  <label for="dedication_name" class="field-label">
+                    <span data-dedication-label>{{ \App\Models\Transaction::DEDICATION_TYPES[$dedicationType] ?? 'Name' }}</span>
+                  </label>
+                  <input id="dedication_name" type="text" name="dedication_name" value="{{ old('dedication_name') }}"
+                         maxlength="255" placeholder="Their full name" class="field"
+                         @if ($dedicationType !== '') required @endif>
+                  @error('dedication_name')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                  <p class="mt-1 text-xs text-stone-500">Printed on your receipt.</p>
+                </div>
+
+                <div>
+                  <label for="purpose" class="field-label">Purpose on receipt</label>
+                  <input id="purpose" type="text" name="purpose" value="{{ old('purpose') }}" maxlength="120"
+                         placeholder="e.g. Dog rescue fund" class="field">
+                </div>
+
+                <div>
+                  <label for="donor_message" class="field-label">Message to our team</label>
+                  <textarea id="donor_message" name="donor_message" rows="2" maxlength="1000" class="field"
+                            placeholder="A wish for the animals, or how you'd like the gift used">{{ old('donor_message') }}</textarea>
+                  @error('donor_message')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                </div>
+              </div>
+            </details>
+          </fieldset>
+
+          {{-- ── Navigation ───────────────────────────────────────────── --}}
+          <div class="mt-8 flex items-center gap-3">
+            <button type="button" data-back class="btn-ghost" hidden>Back</button>
+            <button type="button" data-next class="btn-primary ml-auto">Continue</button>
+            <button type="submit" data-submit class="btn-primary ml-auto" hidden>Donate</button>
+          </div>
         </div>
-      </div>
+
+        <p class="border-t border-line bg-stone-50/60 px-5 py-3 text-center text-xs text-stone-500 sm:px-8">
+          Secure payment through Razorpay, Stripe or PayPal — your card details never reach us.
+          @if ($taxNote) {{ $taxNote }} receipt emailed instantly. @endif
+        </p>
+      </form>
+
+      @include('partials.rescue-carousel')
     </div>
   </section>
 
-  @guest
-    {{-- ── Why give with us ─────────────────────────────────────────────── --}}
-    <section class="border-t border-line/70">
-      <div class="mx-auto max-w-6xl px-4 py-20 sm:px-6 md:py-28">
-        <div class="grid gap-6 md:grid-cols-2 md:items-end">
-          <div>
-            <span class="eyebrow">Why give with us</span>
-            <h2 class="mt-5 text-3xl font-semibold leading-tight tracking-[-0.02em] sm:text-[40px] sm:leading-[1.3]">
-              Giving should be simple, safe and transparent
-            </h2>
-          </div>
-          <p class="text-[17px] leading-relaxed text-stone-600 md:justify-self-end md:max-w-md">
-            You trust us with your generosity. Here is what you can expect from the moment you give.
-          </p>
-        </div>
+  @push('scripts')
+    <script>
+      (function () {
+        const form = document.getElementById('give-form');
+        const steps = [...form.querySelectorAll('[data-step]')];
+        const currency = form.dataset.currency;
+        const limits = @json($limits);
+        const gatewayKeys = @json($gatewayKeys);
+        const defaultAmount = @json($presets[1] ?? $presets[0] ?? null);
+        const DRAFT = 'give.draft';
 
-        <div class="mt-12 grid gap-5 md:grid-cols-2">
-          @foreach ($promises as [$big, $small, $body])
-            <div class="card p-7">
-              <div class="text-[15px] font-medium text-primary">{{ ucfirst($small) }}</div>
-              <div class="mt-6 text-4xl font-semibold tracking-[-0.02em]">{{ $big }}</div>
-              <p class="mt-3 max-w-md text-[15px] leading-relaxed text-stone-600">{{ $body }}</p>
-            </div>
-          @endforeach
-        </div>
-      </div>
-    </section>
+        const fields = {
+          kind: form.elements.kind, plan: form.elements.plan, amount: form.elements.amount,
+        };
+        const nextButton = form.querySelector('[data-next]');
+        const backButton = form.querySelector('[data-back]');
+        const submitButton = form.querySelector('[data-submit]');
+        const stepError = form.querySelector('[data-step-error]');
+        const custom = document.getElementById('custom-amount');
 
-    {{-- ── FAQs ─────────────────────────────────────────────────────────── --}}
-    <section id="faq" class="scroll-mt-20">
-      <div class="mx-auto max-w-3xl px-4 pb-20 sm:px-6 md:pb-28">
-        <div class="text-center">
-          <span class="eyebrow">FAQs</span>
-          <h2 class="mt-5 text-3xl font-semibold leading-tight tracking-[-0.02em] sm:text-[40px] sm:leading-[1.3]">
-            Everything you need to know before you give
-          </h2>
-        </div>
-        <div class="mt-12 divide-y divide-line border-y border-line">
-          @foreach ($faqs as [$question, $answer])
-            <details class="group py-5">
-              <summary class="flex cursor-pointer list-none items-center justify-between gap-6 text-lg font-medium [&::-webkit-details-marker]:hidden">
-                {{ $question }}
-                <svg class="h-5 w-5 shrink-0 transition group-open:rotate-45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-              </summary>
-              <p class="mt-3 pr-10 text-[15px] leading-relaxed text-stone-600">{{ $answer }}</p>
-            </details>
-          @endforeach
-        </div>
-      </div>
-    </section>
+        const format = (minor) => new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US',
+          { style: 'currency', currency }).format(minor / limits.divisor);
 
-    {{-- ── Closing call to action ───────────────────────────────────────── --}}
-    <section class="mx-auto max-w-6xl px-4 pb-20 sm:px-6 md:pb-28">
-      {{-- Mostly the logo red, deepening to the left, with the logo's yellow
-           only as a faint warm glow in the far corner. --}}
-      <div class="relative overflow-hidden rounded-md bg-[radial-gradient(circle_at_100%_100%,rgba(253,238,0,0.22),transparent_40%),linear-gradient(120deg,#C8141B_0%,#EC1C24_55%)] px-6 py-14 text-center sm:px-12 sm:py-20">
-        <div class="relative">
-          <h2 class="mx-auto max-w-2xl text-3xl font-semibold leading-tight tracking-[-0.02em] text-white sm:text-[40px] sm:leading-[1.25]">
-            Every animal on these streets deserves a second chance
-          </h2>
-          <p class="mx-auto mt-5 max-w-lg text-[17px] leading-relaxed text-white/70">
-            Your gift today reaches a dog or a monkey that has no one else. Thank you for standing with them.
-          </p>
-          <a href="#give" class="btn-secondary mt-9">Donate now</a>
-        </div>
-      </div>
-    </section>
-  @endguest
+        let current = 1;
+
+        // ── Step 1: what is being given ────────────────────────────────
+        const on = 'border-primary bg-soft ring-1 ring-primary';
+        const toggle = (el, active, classes) =>
+          classes.split(' ').forEach((c) => el.classList.toggle(c, active));
+
+        function paintAmount() {
+          const kind = fields.kind.value;
+          const amount = Number(fields.amount.value) || 0;
+
+          form.querySelectorAll('[data-kind]').forEach((b) => {
+            const active = b.dataset.kind === kind;
+            toggle(b, active, 'bg-white text-primary shadow-sm');
+            toggle(b, !active, 'text-stone-600');
+          });
+          form.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== kind; });
+          form.querySelectorAll('[data-preset]').forEach((b) =>
+            toggle(b, kind === 'one_off' && Number(b.dataset.preset) === amount, on));
+          form.querySelectorAll('[data-plan]').forEach((b) =>
+            toggle(b, kind === 'plan' && b.dataset.plan === fields.plan.value, on));
+        }
+
+        function setKind(kind) {
+          const previous = fields.kind.value;
+          fields.kind.value = kind;
+          if (kind === 'plan') {
+            const first = form.querySelector('[data-plan]');
+            const chosen = form.querySelector(`[data-plan="${fields.plan.value}"]`) || first;
+            if (chosen) selectPlan(chosen);
+          } else {
+            fields.plan.value = '';
+            // Leaving a plan, its price must not linger as a "custom" amount.
+            if (previous === 'plan') {
+              fields.amount.value = defaultAmount || '';
+              custom.value = '';
+            }
+          }
+          paintAmount();
+        }
+
+        function selectPlan(button) {
+          fields.plan.value = button.dataset.plan;
+          fields.amount.value = button.dataset.planAmount;
+          paintAmount();
+        }
+
+        form.querySelectorAll('[data-kind]').forEach((b) =>
+          b.addEventListener('click', () => { clearError(); setKind(b.dataset.kind); }));
+        form.querySelectorAll('[data-plan]').forEach((b) =>
+          b.addEventListener('click', () => { clearError(); selectPlan(b); }));
+        form.querySelectorAll('[data-preset]').forEach((b) =>
+          b.addEventListener('click', () => {
+            clearError();
+            fields.amount.value = b.dataset.preset;
+            custom.value = '';
+            paintAmount();
+          }));
+
+        custom.addEventListener('input', () => {
+          clearError();
+          const value = parseFloat(custom.value.replace(/,/g, ''));
+          fields.amount.value = Number.isFinite(value) ? Math.round(value * limits.divisor) : '';
+          paintAmount();
+        });
+
+        function clearError() { stepError.textContent = ''; }
+
+        // ── Per-step validation ────────────────────────────────────────
+        function validAmount() {
+          const amount = Number(fields.amount.value);
+
+          if (fields.kind.value === 'plan') {
+            if (!fields.plan.value) { stepError.textContent = 'Choose a monthly plan.'; return false; }
+            return true;
+          }
+          if (!amount) { stepError.textContent = 'Choose or enter an amount.'; return false; }
+          if (amount < limits.min || amount > limits.max) {
+            stepError.textContent = `Please enter an amount between ${format(limits.min)} and ${format(limits.max)}.`;
+            return false;
+          }
+          return true;
+        }
+
+        function validStep(number) {
+          if (number === 1) return validAmount();
+          if (number === 4 && !selectedGateway()) return false;
+
+          for (const input of steps[number - 1].querySelectorAll('input, select, textarea')) {
+            if (input.disabled || input.type === 'radio') continue;
+            if (!input.checkValidity()) { input.reportValidity(); return false; }
+          }
+          return true;
+        }
+
+        // ── Step 4: which gateways can take this gift ──────────────────
+        function paintGateways() {
+          const keys = gatewayKeys[fields.kind.value === 'plan' ? `plan:${fields.plan.value}` : 'one_off'] || [];
+          let anyChecked = false;
+
+          form.querySelectorAll('[data-gateway]').forEach((label) => {
+            const available = keys.includes(label.dataset.gateway);
+            const radio = label.querySelector('input');
+            label.hidden = !available;
+            radio.disabled = !available;   // a disabled radio is not submitted
+            if (!available) radio.checked = false;
+            anyChecked = anyChecked || radio.checked;
+          });
+
+          if (!anyChecked && keys.length) {
+            form.querySelector(`[data-gateway="${keys[0]}"] input`).checked = true;
+          }
+          form.querySelector('[data-no-gateway]').hidden = keys.length > 0;
+        }
+
+        function selectedGateway() { return form.querySelector('[name="gateway"]:checked'); }
+
+        function paintSummary() {
+          const monthly = fields.kind.value === 'plan';
+          const amount = format(Number(fields.amount.value));
+
+          form.querySelector('[data-summary-kind]').textContent = monthly ? 'Every month' : 'One-time gift';
+          form.querySelector('[data-summary-amount]').textContent = amount;
+          submitButton.textContent = monthly ? `Donate ${amount} monthly` : `Donate ${amount}`;
+        }
+
+        // ── Moving between steps ───────────────────────────────────────
+        function show(number, focus) {
+          current = number;
+          steps.forEach((step, i) => { step.hidden = i + 1 !== number; });
+
+          form.querySelectorAll('[data-progress]').forEach((item) => {
+            const n = Number(item.dataset.progress);
+            toggle(item.querySelector('[data-progress-bar]'), n <= number, 'bg-primary');
+            toggle(item.querySelector('[data-progress-bar]'), n > number, 'bg-line');
+            toggle(item.querySelector('[data-progress-label]'), n <= number, 'text-ink');
+            toggle(item.querySelector('[data-progress-label]'), n > number, 'text-stone-400');
+            item.toggleAttribute('aria-current', n === number);
+          });
+
+          backButton.hidden = number === 1;
+          nextButton.hidden = number === steps.length;
+          submitButton.hidden = number !== steps.length;
+
+          if (number === steps.length) { paintGateways(); paintSummary(); }
+          saveDraft();
+
+          if (focus) {
+            const first = steps[number - 1].querySelector('input:not([type=hidden]):not(:disabled), select');
+            (first || steps[number - 1].querySelector('legend'))?.focus({ preventScroll: true });
+            form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }
+
+        nextButton.addEventListener('click', () => { if (validStep(current)) show(current + 1, true); });
+        backButton.addEventListener('click', () => show(current - 1, true));
+        form.querySelectorAll('[data-goto]').forEach((b) =>
+          b.addEventListener('click', () => show(Number(b.dataset.goto), true)));
+
+        form.addEventListener('submit', (event) => {
+          // Enter inside a field advances instead of submitting half a form.
+          if (current < steps.length) {
+            event.preventDefault();
+            nextButton.click();
+            return;
+          }
+
+          for (let n = 1; n <= steps.length; n++) {
+            show(n, false);
+            if (!validStep(n)) { event.preventDefault(); return; }
+          }
+
+          submitButton.disabled = true;     // a second click must not start a second payment
+          submitButton.textContent = 'Taking you to payment…';
+        });
+
+        // Back/forward cache can restore this page with the button still disabled.
+        window.addEventListener('pageshow', (event) => {
+          if (event.persisted) { submitButton.disabled = false; paintSummary(); }
+        });
+
+        // ── Dedication ─────────────────────────────────────────────────
+        const dedication = form.querySelector('[data-dedication]');
+        const nameRow = dedication.querySelector('[data-dedication-name]');
+        const nameInput = nameRow.querySelector('input');
+        const wording = @json(\App\Models\Transaction::DEDICATION_TYPES);
+
+        dedication.addEventListener('change', (event) => {
+          if (event.target.name !== 'dedication_type') return;
+          const type = event.target.value;
+          nameRow.hidden = type === '';
+          nameInput.required = type !== '';
+          if (type !== '') {
+            dedication.querySelector('[data-dedication-label]').textContent = wording[type];
+            nameInput.focus();
+          }
+        });
+
+        // ── Draft: survive a sign-in detour or an accidental reload ────
+        // Only what was chosen on step one, never anything personal.
+        function saveDraft() {
+          try {
+            sessionStorage.setItem(DRAFT, JSON.stringify({
+              currency, kind: fields.kind.value, plan: fields.plan.value,
+              amount: fields.amount.value, step: Math.min(current, 2),
+            }));
+          } catch (e) { /* storage blocked: the form still works */ }
+        }
+
+        function restoreDraft() {
+          try {
+            const draft = JSON.parse(sessionStorage.getItem(DRAFT) || 'null');
+            if (!draft || draft.currency !== currency || !Number(draft.amount)) return 1;
+
+            if (draft.kind === 'plan' && form.querySelector(`[data-plan="${draft.plan}"]`)) {
+              fields.kind.value = 'plan';
+              fields.plan.value = draft.plan;
+              fields.amount.value = form.querySelector(`[data-plan="${draft.plan}"]`).dataset.planAmount;
+            } else if (draft.kind === 'one_off') {
+              fields.kind.value = 'one_off';
+              fields.amount.value = draft.amount;
+              if (!form.querySelector(`[data-preset="${draft.amount}"]`)) {
+                custom.value = String(draft.amount / limits.divisor);
+              }
+            }
+            return draft.step || 1;
+          } catch (e) { return 1; }
+        }
+
+        // ── First paint ────────────────────────────────────────────────
+        let start = Number(form.dataset.startStep) || 1;
+        if (form.dataset.restore === '1') start = Math.max(start, restoreDraft());
+
+        // A rejected submit brings back the posted amount; show a non-preset one.
+        if (fields.kind.value === 'one_off' && Number(fields.amount.value)
+            && !form.querySelector(`[data-preset="${fields.amount.value}"]`)) {
+          custom.value = String(Number(fields.amount.value) / limits.divisor);
+        }
+
+        setKind(fields.kind.value);
+        show(start, false);
+      })();
+    </script>
+  @endpush
 @endsection

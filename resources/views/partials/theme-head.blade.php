@@ -33,6 +33,11 @@
     },
   }
 </script>
+<style>
+  /* The hidden attribute must win over a utility's display (flex, grid…), or
+     "hidden" buttons and panels stay on screen. */
+  [hidden] { display: none !important; }
+</style>
 <style type="text/tailwindcss">
   @layer components {
     .btn-primary { @apply inline-flex items-center justify-center gap-2 rounded-[3px] bg-primary px-5 py-3 text-sm font-semibold uppercase tracking-wide text-white transition hover:bg-primary-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:cursor-not-allowed disabled:opacity-40; }

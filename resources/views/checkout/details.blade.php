@@ -24,7 +24,7 @@
         </div>
         @if ($plan)<div class="text-sm text-white/70 mt-1">{{ $plan->name }}</div>@endif
       </div>
-      <a href="{{ route('checkout.choose') }}#give" class="text-sm text-white/70 hover:text-white underline underline-offset-4 shrink-0">Change</a>
+      <a href="{{ route('checkout.choose') }}" class="text-sm text-white/70 hover:text-white underline underline-offset-4 shrink-0">Change</a>
     </div>
 
     <form method="POST" action="{{ route('checkout.start') }}" class="space-y-6">

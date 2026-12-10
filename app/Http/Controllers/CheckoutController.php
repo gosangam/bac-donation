@@ -9,11 +9,14 @@ use App\Models\User;
 use App\Payments\GatewayManager;
 use App\Rules\IdentityNumber;
 use App\Services\PaymentRecorder;
+use App\Services\TransactionReconciler;
 use App\Support\Currency;
 use App\Support\GuestCheckout;
 use App\Support\IdentityProof;
 use App\Support\Money;
+use App\Support\RescueGallery;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -21,19 +24,40 @@ class CheckoutController extends Controller
 {
     public function __construct(private GatewayManager $gateways) {}
 
-    /** Step 1 — choose a plan or a one-off amount. */
+    /** The donation page: one multi-step form, with recent rescues beneath it. */
     public function choose(Request $request)
     {
         $currency = Currency::resolve($request);
 
+        // A plan with no price in this currency cannot be bought in it, so
+        // showing it would only lead to a dead end.
+        $plans = Plan::where('is_active', true)->orderBy('sort_order')->get()
+            ->filter(fn (Plan $plan) => $plan->offeredIn($currency))->values();
+
+        // Which gateways can take each choice. The form is one page, so the
+        // payment step cannot ask the server once the donor has picked.
+        $gatewayKeys = ['one_off' => array_keys($this->gateways->available($currency))];
+        foreach ($plans as $plan) {
+            $gatewayKeys["plan:{$plan->slug}"] = array_keys($this->gateways->availableForPlan($plan, $currency));
+        }
+
         return view('checkout.choose', [
-            // A plan with no price in this currency cannot be bought in it, so
-            // showing it would only lead to a dead end.
-            'plans' => Plan::where('is_active', true)->orderBy('sort_order')->get()
-                ->filter(fn (Plan $plan) => $plan->offeredIn($currency))->values(),
+            'plans' => $plans,
             'presets' => config("payments.one_off.presets_{$currency}")
                 ?? config('payments.one_off.presets'),
             'currency' => $currency,
+            // A guest has nothing to prefill from; a blank model keeps the view
+            // free of null checks on every field.
+            'user' => $request->user() ?? new User,
+            'gatewayLabels' => collect($this->gateways->all())
+                ->map(fn ($gateway) => $gateway->displayName())->all(),
+            'gatewayKeys' => $gatewayKeys,
+            'limits' => [
+                'min' => (int) config('payments.one_off.min'),
+                'max' => (int) config('payments.one_off.max'),
+                'divisor' => Money::minorUnitDivisor($currency),
+            ],
+            'rescues' => RescueGallery::recent(),
         ]);
     }
 
@@ -248,6 +272,16 @@ class CheckoutController extends Controller
                 : $gateway->startOneOff($transaction);
         } catch (\Throwable $e) {
             report($e);
+            Log::error('Checkout: gateway refused to start a payment', [
+                'transaction_id' => $transaction->id,
+                'reference' => $transaction->reference,
+                'gateway' => $gateway->key(),
+                'type' => $transaction->type,
+                'amount' => $transaction->amount,
+                'currency' => $transaction->currency,
+                'exception' => $e::class,
+                'message' => $e->getMessage(),
+            ]);
             $transaction->update(['status' => 'failed']);
 
             return back()->withInput()->withErrors([
@@ -291,7 +325,7 @@ class CheckoutController extends Controller
         abort_unless(GuestCheckout::authorises($request, $transaction), 403);
 
         if ($transaction->isPaid()) {
-            return redirect()->route('transactions.show', $transaction);
+            return redirect()->route('checkout.result', $transaction);
         }
 
         $gateway = $this->gateways->get($transaction->gateway);
@@ -300,15 +334,27 @@ class CheckoutController extends Controller
             $confirmed = $gateway->confirmReturn($transaction, $request);
         } catch (\Throwable $e) {
             report($e);
+            Log::error('Checkout: could not confirm a payment on return', [
+                'transaction_id' => $transaction->id,
+                'reference' => $transaction->reference,
+                'gateway' => $transaction->gateway,
+                'exception' => $e::class,
+                'message' => $e->getMessage(),
+            ]);
             $confirmed = false;
         }
 
         if (! $confirmed) {
             // Not necessarily a failure — the webhook may simply not have landed
-            // yet, and it is authoritative. Say so rather than claiming failure.
-            return redirect()->route('transactions.show', $transaction)
-                ->with('status', 'We are still confirming this payment with '.
-                    $gateway->displayName().'. This page updates as soon as it clears.');
+            // yet, and it is authoritative. The result page says "confirming",
+            // not "failed", while the status is still pending.
+            Log::info('Checkout: return not yet confirmed; waiting on the webhook', [
+                'transaction_id' => $transaction->id,
+                'reference' => $transaction->reference,
+                'gateway' => $transaction->gateway,
+            ]);
+
+            return redirect()->route('checkout.result', $transaction);
         }
 
         $transaction->refresh();
@@ -318,8 +364,7 @@ class CheckoutController extends Controller
             $transaction->assignReceiptNumber();
         }
 
-        return redirect()->route('transactions.show', $transaction)
-            ->with('status', 'Thank you. Your receipt is ready to download.');
+        return redirect()->route('checkout.result', $transaction);
     }
 
     public function cancel(Request $request, Transaction $transaction)
@@ -328,10 +373,68 @@ class CheckoutController extends Controller
 
         if (! $transaction->isPaid()) {
             $transaction->update(['status' => 'cancelled']);
+
+            Log::info('Checkout: donor cancelled the payment', [
+                'transaction_id' => $transaction->id,
+                'reference' => $transaction->reference,
+                'gateway' => $transaction->gateway,
+            ]);
         }
 
-        return redirect()->route('checkout.choose')
-            ->with('status', 'Payment cancelled. Nothing has been charged.');
+        return redirect()->route('checkout.result', $transaction);
+    }
+
+    /**
+     * An inline checkout (Razorpay) reports a declined payment from the browser.
+     *
+     * The body is the gateway's own error as the donor's browser saw it, so it
+     * is only ever logged and shown — it never decides whether money moved. A
+     * transaction that is already paid is left alone for exactly that reason.
+     */
+    public function failed(Request $request, Transaction $transaction)
+    {
+        abort_unless(GuestCheckout::authorises($request, $transaction), 403);
+
+        $error = $request->validate([
+            'code' => ['nullable', 'string', 'max:100'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'reason' => ['nullable', 'string', 'max:200'],
+            'step' => ['nullable', 'string', 'max:100'],
+            'source' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        if (! $transaction->isPaid()) {
+            $transaction->update(['status' => 'failed']);
+
+            Log::warning('Checkout: payment failed at the gateway', [
+                'transaction_id' => $transaction->id,
+                'reference' => $transaction->reference,
+                'gateway' => $transaction->gateway,
+                'amount' => $transaction->amount,
+                'currency' => $transaction->currency,
+                'error' => $error,
+            ]);
+        }
+
+        // What the gateway said is worth showing the donor ("Your card was
+        // declined"), but only for this one page view.
+        return redirect()->route('checkout.result', $transaction)
+            ->with('payment_error', $error['description'] ?? null);
+    }
+
+    /** What happened to the payment: thank-you, still confirming, or didn't go through. */
+    public function result(Request $request, Transaction $transaction, TransactionReconciler $reconciler)
+    {
+        abort_unless(GuestCheckout::authorises($request, $transaction), 403);
+
+        // Asks the gateway about a payment still pending, so a delayed webhook
+        // does not leave the donor on "confirming". No-ops once settled.
+        $transaction = $reconciler->reconcile($transaction);
+
+        return view('checkout.result', [
+            'txn' => $transaction,
+            'error' => session('payment_error'),
+        ]);
     }
 
     private function assertAmountWithinLimits(int $amount, string $currency, bool $isPlan): void

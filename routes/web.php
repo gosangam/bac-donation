@@ -54,6 +54,10 @@ Route::group([], function () {
         ->name('checkout.return');
     Route::match(['get', 'post'], '/give/{transaction}/cancel', [CheckoutController::class, 'cancel'])
         ->name('checkout.cancel');
+    Route::post('/give/{transaction}/failed', [CheckoutController::class, 'failed'])
+        ->name('checkout.failed');
+    Route::get('/give/{transaction}/result', [CheckoutController::class, 'result'])
+        ->name('checkout.result');
 
     // Guests reach these for the donation they just made, authorised by session.
     Route::get('/transactions/{transaction}', [TransactionController::class, 'show'])

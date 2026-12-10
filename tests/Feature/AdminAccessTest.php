@@ -52,7 +52,7 @@ class AdminAccessTest extends TestCase
     public function test_donors_and_guests_both_get_the_donation_homepage(): void
     {
         $this->get('/')->assertOk();
-        $this->actingAs($this->donor())->get('/')->assertOk()->assertSee('Make a donation');
+        $this->actingAs($this->donor())->get('/')->assertOk()->assertSee('Signed in as');
     }
 
     public function test_admin_can_open_a_donor_record(): void

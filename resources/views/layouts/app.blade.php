@@ -17,20 +17,14 @@
         {{-- Name is dropped on the narrowest screens, where it squeezes the actions. --}}
         @include('partials.brand', ['nameVisibility' => 'hidden sm:flex'])
       </a>
-      @if (request()->routeIs('checkout.choose'))
-        <div class="hidden items-center gap-8 text-[15px] text-stone-600 lg:flex">
-          <a href="#about" class="hover:text-primary">About</a>
-          <a href="#work" class="hover:text-primary">Our work</a>
-          <a href="#give" class="hover:text-primary">Donate</a>
-          <a href="#faq" class="hover:text-primary">FAQs</a>
-        </div>
-      @endif
       <div class="flex shrink-0 items-center gap-4 text-sm sm:gap-6">
         <a href="{{ route('login') }}" class="whitespace-nowrap text-stone-600 hover:text-primary">
           <span class="hidden sm:inline">My donations</span>
           <span class="sm:hidden">Sign in</span>
         </a>
-        <a href="{{ route('checkout.choose') }}#give" class="btn-primary !px-4 !py-2.5">Donate</a>
+        @unless (request()->routeIs('checkout.choose'))
+          <a href="{{ route('checkout.choose') }}" class="btn-primary !px-4 !py-2.5">Donate</a>
+        @endunless
       </div>
     </div>
   </nav>

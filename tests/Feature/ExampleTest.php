@@ -14,8 +14,8 @@ class ExampleTest extends TestCase
         // No login wall: the front door is where you give.
         $this->get('/')
             ->assertOk()
-            ->assertSee('Care for the dogs and monkeys of Vrindavan')
-            ->assertSee('no account needed', false);
+            ->assertSee('Help the innocent animals of Vrindavan')
+            ->assertSee('No account needed');
     }
 
     public function test_the_login_page_is_reachable(): void

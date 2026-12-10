@@ -9,8 +9,14 @@ use Illuminate\Validation\Rules\Password;
 
 class AuthController extends Controller
 {
-    public function showLogin()
+    public function showLogin(Request $request)
     {
+        // The donation form's "Sign in" link: come back to give afterwards,
+        // rather than landing on the dashboard with the gift half-made.
+        if ($request->query('from') === 'give') {
+            $request->session()->put('url.intended', route('checkout.choose'));
+        }
+
         return view('auth.login');
     }
 
