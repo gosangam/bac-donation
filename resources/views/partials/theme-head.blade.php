@@ -2,7 +2,7 @@
      (there is no build step), so the palette and the few component classes
      live here once rather than being repeated across every view.
 
-     Palette: taken from the logo — its exact red as the primary and its
+     Palette: the main website's red (#f20d0d) as the primary and its
      yellow as the accent, on a white
      ground with near-black ink. `soft` is a pale tint of the yellow for
      highlighted bands and the current nav item; `blush` a pale tint of the red
@@ -12,18 +12,29 @@
 <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="32x32">
 <link rel="icon" type="image/png" href="{{ asset('favicon-32x32.png') }}" sizes="32x32">
 <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
+{{-- Type matches the main website: proxima-nova in the header, adobe-garamond-pro
+     for everything else. Both are Adobe Fonts, which serve only to the domains
+     listed in a kit, so the kit id is configuration. Without one, EB Garamond
+     and Montserrat stand in as the closest free faces. --}}
+@if ($adobeFontsKit = config('payments.org.adobe_fonts_kit'))
+  <link rel="preconnect" href="https://use.typekit.net" crossorigin>
+  <link rel="stylesheet" href="https://use.typekit.net/{{ $adobeFontsKit }}.css">
+@endif
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
   tailwind.config = {
     theme: {
       extend: {
-        fontFamily: { sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
+        fontFamily: {
+          serif: ['adobe-garamond-pro', '"EB Garamond"', 'Garamond', 'ui-serif', 'Georgia', 'serif'],
+          nav: ['proxima-nova', 'Montserrat', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        },
         colors: {
           ink: '#1C1917',
-          primary: { DEFAULT: '#EC1C24', dark: '#C8141B' },
+          primary: { DEFAULT: '#F20D0D', dark: '#C90A0A' },
           accent: { DEFAULT: '#FDEE00', dark: '#EBDB00' },
           soft: '#FFF9D1',
           blush: '#FFE9E7',

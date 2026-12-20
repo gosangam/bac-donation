@@ -48,6 +48,7 @@
             <div>
               <label class="field-label">{{ $label }}</label>
               <input type="{{ $type }}" name="{{ $field }}" value="{{ old($field, $value) }}" required
+                     @if ($type === 'tel') pattern="{{ \App\Rules\PhoneNumber::BROWSER_PATTERN }}" inputmode="tel" title="Digits only, e.g. +91 98765 43210" @endif
                      class="field">
               @error($field)<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
             </div>

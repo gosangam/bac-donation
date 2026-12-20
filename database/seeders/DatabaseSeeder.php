@@ -36,13 +36,18 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        // Amounts in paise. Gateway ids are intentionally blank — each has to be
-        // created in that gateway's own dashboard and pasted in under Admin → Plans.
+        // Amounts in paise. Names, amounts and descriptions are the monthly
+        // options on the main website's contribute page. Gateway ids are
+        // intentionally blank — each has to be created in that gateway's own
+        // dashboard and pasted in under Admin → Plans.
         $plans = [
-            ['monthly-500', 'Monthly Seva', 50000, 'Feeds one cow for a month.', 1],
-            ['monthly-1000', 'Gaushala Supporter', 100000, 'Feed and basic veterinary care.', 2],
-            ['monthly-2500', 'Guardian', 250000, 'Supports rescue and emergency treatment.', 3],
-            ['yearly-12000', 'Annual Patron', 1200000, 'One year of support, paid annually.', 4],
+            ['monthly-500', 'Monthly Seva', 50000, 'Contribute ₹500 monthly', 1],
+            ['monthly-1000', 'Monthly Seva', 100000, 'Contribute ₹1,000 monthly', 2],
+            ['monthly-2000', 'Monthly Seva', 200000, 'Contribute ₹2,000 monthly', 3],
+            ['monthly-3000', 'Monthly Seva', 300000, 'Contribute ₹3,000 monthly', 4],
+            ['monthly-3500', 'Monthly Seva', 350000, 'Contribute ₹3,500 monthly', 5],
+            ['monthly-2500', 'One Day of Treatments', 250000, 'Contribute ₹2,500 monthly', 6],
+            ['monthly-17500', 'One Week of Treatments', 1750000, 'Contribute ₹17,500 monthly', 7],
         ];
 
         foreach ($plans as [$slug, $name, $amount, $description, $sort]) {
@@ -51,11 +56,14 @@ class DatabaseSeeder extends Seeder
                 'description' => $description,
                 'amount' => $amount,
                 'currency' => 'INR',
-                'interval' => str_starts_with($slug, 'yearly') ? 'yearly' : 'monthly',
+                'interval' => 'monthly',
                 'interval_count' => 1,
                 'is_active' => true,
                 'sort_order' => $sort,
             ]);
         }
+
+        // Earlier seeds offered a yearly plan under "Every month"; retire it.
+        Plan::where('slug', 'yearly-12000')->update(['is_active' => false]);
     }
 }

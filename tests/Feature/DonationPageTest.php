@@ -77,6 +77,60 @@ class DonationPageTest extends TestCase
             ->assertDontSee('data-plan="monthly-seva"', false);
     }
 
+    public function test_the_footer_shows_the_main_number_and_no_address(): void
+    {
+        config([
+            'payments.org.phone' => '+91 89237 37924',
+            'payments.org.receipt_phone' => '+91 72170 15360',
+            'payments.org.address' => 'Shanti Kutir, Radharaman Ji, Vrindavan',
+        ]);
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('+91 89237 37924')
+            ->assertDontSee('+91 72170 15360')
+            ->assertDontSee('Shanti Kutir');
+    }
+
+    public function test_a_yearly_plan_is_not_offered_among_the_monthly_ones(): void
+    {
+        Plan::create([
+            'name' => 'Monthly Seva', 'slug' => 'monthly-500', 'amount' => 50000, 'currency' => 'INR',
+            'interval' => 'monthly', 'interval_count' => 1, 'is_active' => true,
+        ]);
+        Plan::create([
+            'name' => 'Annual Patron', 'slug' => 'yearly-12000', 'amount' => 1200000, 'currency' => 'INR',
+            'interval' => 'yearly', 'interval_count' => 1, 'is_active' => true,
+        ]);
+
+        $this->get('/')
+            ->assertSee('data-plan="monthly-500"', false)
+            ->assertDontSee('data-plan="yearly-12000"', false)
+            ->assertDontSee('Annual Patron');
+    }
+
+    public function test_titled_one_off_amounts_show_their_title_and_description(): void
+    {
+        config(['payments.one_off.presets' => [
+            ['amount' => 250000, 'title' => 'Milk for Dogs', 'description' => 'Milk for Dogs'],
+            ['amount' => 750000, 'title' => 'Dogs and Monkeys', 'description' => 'Paneer for Dogs and fruits for Monkeys'],
+        ]]);
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('data-preset="250000"', false)
+            ->assertSee('Milk for Dogs')
+            ->assertSee('Dogs and Monkeys')
+            ->assertSee('Paneer for Dogs and fruits for Monkeys')
+            // The second preset is the one chosen when the page opens.
+            ->assertSee('name="amount" value="750000"', false);
+    }
+
+    public function test_the_second_step_is_called_your_details(): void
+    {
+        $this->get('/')->assertOk()->assertSee('2. Your details');
+    }
+
     public function test_a_rejected_submit_reopens_the_form_at_the_step_with_the_error(): void
     {
         $this->from('/')->post(route('checkout.start'), [

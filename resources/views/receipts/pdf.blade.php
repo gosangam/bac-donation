@@ -40,7 +40,7 @@
 
   // How to reach the organisation: printed under its address.
   $contact = array_filter([
-    'Phone' => $org['phone'],
+    'Phone' => $org['receipt_phone'],
     'Email' => $org['email'],
     'Website' => $org['website'],
   ]);

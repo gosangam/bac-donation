@@ -17,5 +17,5 @@ View in your dashboard: {{ route('transactions.show', $txn) }}
 
 {{ $org['name'] }}@if ($org['address']) | {{ $org['address'] }}@endif
 
-@if ($org['phone']){{ $org['phone'] }} | @endif{{ $org['email'] }}
+@if ($org['receipt_phone']){{ $org['receipt_phone'] }} | @endif{{ $org['email'] }}
 This is a computer-generated receipt and needs no signature.

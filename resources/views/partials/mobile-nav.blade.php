@@ -1,7 +1,7 @@
 {{-- Mobile navigation drawer. Vanilla JS on purpose: this app has no build step
      and no Alpine, and a menu is not worth adding either for. --}}
 <button type="button" id="nav-toggle"
-        class="sm:hidden -mr-1 p-2 rounded-md text-slate-600 hover:bg-slate-100"
+        class="sm:hidden -mr-1 p-2 rounded-md text-white hover:bg-white/10"
         aria-controls="mobile-nav" aria-expanded="false" aria-label="Open menu">
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
        stroke-linecap="round" aria-hidden="true">

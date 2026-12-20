@@ -8,6 +8,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Payments\GatewayManager;
 use App\Rules\IdentityNumber;
+use App\Rules\PhoneNumber;
 use App\Services\PaymentRecorder;
 use App\Services\TransactionReconciler;
 use App\Support\Currency;
@@ -30,9 +31,10 @@ class CheckoutController extends Controller
         $currency = Currency::resolve($request);
 
         // A plan with no price in this currency cannot be bought in it, so
-        // showing it would only lead to a dead end.
+        // showing it would only lead to a dead end. The page offers plans under
+        // "Every month", so a plan billed on any other cycle stays off it.
         $plans = Plan::where('is_active', true)->orderBy('sort_order')->get()
-            ->filter(fn (Plan $plan) => $plan->offeredIn($currency))->values();
+            ->filter(fn (Plan $plan) => $plan->isMonthly() && $plan->offeredIn($currency))->values();
 
         // Which gateways can take each choice. The form is one page, so the
         // payment step cannot ask the server once the donor has picked.
@@ -43,8 +45,7 @@ class CheckoutController extends Controller
 
         return view('checkout.choose', [
             'plans' => $plans,
-            'presets' => config("payments.one_off.presets_{$currency}")
-                ?? config('payments.one_off.presets'),
+            'presets' => $this->presets($currency),
             'currency' => $currency,
             // A guest has nothing to prefill from; a blank model keeps the view
             // free of null checks on every field.
@@ -59,6 +60,26 @@ class CheckoutController extends Controller
             ],
             'rescues' => RescueGallery::recent(),
         ]);
+    }
+
+    /**
+     * The one-off amounts offered in a currency, each with its title and
+     * description where the config gives them, so the view reads one shape.
+     *
+     * @return list<array{amount: int, title: ?string, description: ?string}>
+     */
+    private function presets(string $currency): array
+    {
+        $presets = config("payments.one_off.presets_{$currency}") ?? config('payments.one_off.presets');
+
+        return collect($presets)
+            ->map(fn (int|array $preset) => [
+                'amount' => (int) (is_array($preset) ? $preset['amount'] : $preset),
+                'title' => is_array($preset) ? ($preset['title'] ?? null) : null,
+                'description' => is_array($preset) ? ($preset['description'] ?? null) : null,
+            ])
+            ->values()
+            ->all();
     }
 
     /** Switch the giving currency, then return to wherever the donor was. */
@@ -144,7 +165,7 @@ class CheckoutController extends Controller
 
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
-            'phone' => ['required', 'string', 'max:20'],
+            'phone' => ['required', 'string', 'max:20', new PhoneNumber],
             'address_line1' => ['required', 'string', 'max:255'],
             'address_line2' => ['nullable', 'string', 'max:255'],
             'city' => ['required', 'string', 'max:120'],

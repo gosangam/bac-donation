@@ -2,10 +2,10 @@
 
 namespace App\Models;
 
+use App\Support\Money;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
-use App\Support\Money;
 
 class Plan extends Model
 {
@@ -55,6 +55,12 @@ class Plan extends Model
         $amount = $this->amountFor($currency);
 
         return $amount === null ? null : Money::format($amount, strtoupper($currency));
+    }
+
+    /** Billed once a month: the only cycle the donation page's "Every month" tab offers. */
+    public function isMonthly(): bool
+    {
+        return $this->interval === 'monthly' && (int) $this->interval_count === 1;
     }
 
     /** The plan's id inside one gateway, or null if it has not been created there. */

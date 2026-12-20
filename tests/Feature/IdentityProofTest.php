@@ -2,9 +2,9 @@
 
 namespace Tests\Feature;
 
-use App\Models\Plan;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\ReceiptRenderer;
 use App\Support\IdentityProof;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -50,6 +50,8 @@ class IdentityProofTest extends TestCase
             'voter id' => ['voter_id', 'ABC1234567'],
             'licence' => ['driving_licence', 'DL0420110149646'],
             'licence with hyphen' => ['driving_licence', 'DL-0420110149646'],
+            'indian passport' => ['passport', 'A1234567'],
+            'us passport' => ['passport', '123456789'],
         ];
     }
 
@@ -69,8 +71,9 @@ class IdentityProofTest extends TestCase
             'pan too short' => ['pan', 'ABCDE1234'],
             'voter id all digits' => ['voter_id', '1234567890'],
             'licence too short' => ['driving_licence', 'DL04201'],
+            'passport too short' => ['passport', 'A1234'],
             'empty' => ['pan', ''],
-            'unknown type' => ['passport', 'A1234567'],
+            'unknown type' => ['ration_card', 'A1234567'],
         ];
     }
 
@@ -167,7 +170,18 @@ class IdentityProofTest extends TestCase
         $this->assertSame('ABC1234567', $user->id_number);
     }
 
-    public function test_the_checkout_form_offers_all_four_types(): void
+    public function test_an_overseas_donor_can_give_in_rupees_with_a_passport(): void
+    {
+        $this->post('/give/start', $this->payload([
+            'country' => 'US', 'id_type' => 'passport', 'id_number' => 'a1234567',
+        ]))->assertSessionHasNoErrors();
+
+        $txn = Transaction::sole();
+        $this->assertSame('passport', $txn->donor_id_type);
+        $this->assertSame('A1234567', $txn->donor_id_number);
+    }
+
+    public function test_the_checkout_form_offers_every_type(): void
     {
         $page = $this->get('/give/details?kind=one_off&amount=500&currency=INR')->assertOk();
 
@@ -196,7 +210,7 @@ class IdentityProofTest extends TestCase
             'donor_id_type' => 'aadhaar', 'donor_id_number' => '458119548385',
         ]);
 
-        $html = app(\App\Services\ReceiptRenderer::class)->html($txn);
+        $html = app(ReceiptRenderer::class)->html($txn);
 
         $this->assertStringContainsString('Aadhaar No.', $html);
         $this->assertStringContainsString('XXXX XXXX 8385', $html);

@@ -3,9 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Rules\IdentityNumber;
+use App\Rules\PhoneNumber;
 use App\Support\IdentityProof;
-
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class DashboardController extends Controller
 {
@@ -31,7 +32,7 @@ class DashboardController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'phone' => ['required', 'string', 'max:20'],
+            'phone' => ['required', 'string', 'max:20', new PhoneNumber],
             'address_line1' => ['required', 'string', 'max:255'],
             'address_line2' => ['nullable', 'string', 'max:255'],
             'city' => ['required', 'string', 'max:120'],
@@ -40,7 +41,7 @@ class DashboardController extends Controller
             'country' => ['required', 'string', 'size:2'],
             // Optional here, unlike at checkout: the profile is not itself a
             // donation, and the requirement belongs to the INR payment.
-            'id_type' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(IdentityProof::TYPES))],
+            'id_type' => ['nullable', Rule::in(array_keys(IdentityProof::TYPES))],
             'id_number' => [
                 'nullable', 'string', 'max:32',
                 new IdentityNumber($request->input('id_type')),

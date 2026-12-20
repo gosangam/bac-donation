@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Notifications\DonorAccountCreated;
 use App\Rules\IdentityNumber;
+use App\Rules\PhoneNumber;
 use App\Support\IdentityProof;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -86,7 +87,7 @@ class UserController extends Controller
             'password' => ['nullable', 'string', 'min:8', 'max:255'],
             // Optional, unlike the donor's own profile: an admin often knows no
             // more than a name and an address to email.
-            'phone' => ['nullable', 'string', 'max:20'],
+            'phone' => ['nullable', 'string', 'max:20', new PhoneNumber],
             'address_line1' => ['nullable', 'string', 'max:255'],
             'address_line2' => ['nullable', 'string', 'max:255'],
             'city' => ['nullable', 'string', 'max:120'],

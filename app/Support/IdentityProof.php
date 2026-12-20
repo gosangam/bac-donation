@@ -5,9 +5,10 @@ namespace App\Support;
 /**
  * The donor identity proof recorded against a donation.
  *
- * The four types are the ones Form 10BD accepts for Indian donation reporting,
- * which is why an INR donation cannot be taken without one: the trust has to
- * file the donor's ID against the receipt. A foreign-currency donation is not
+ * The types are ones Form 10BD accepts for donation reporting, which is why
+ * an INR donation cannot be taken without one: the trust has to file the
+ * donor's ID against the receipt. Passport is there for overseas donors, who
+ * hold none of the Indian documents. A foreign-currency donation is not
  * reported that way, so it does not need one.
  *
  * Values are normalised before they are stored or checked — donors type Aadhaar
@@ -22,6 +23,7 @@ class IdentityProof
         'pan' => 'PAN',
         'voter_id' => 'Voter ID',
         'driving_licence' => 'Driving License No.',
+        'passport' => 'Passport No.',
     ];
 
     /**
@@ -29,14 +31,17 @@ class IdentityProof
      *
      * Aadhaar never begins 0 or 1 — those ranges are reserved — and carries a
      * Verhoeff check digit, which is checked separately. Driving licence is
-     * deliberately the loosest: the format is set per state rather than
-     * nationally, and a strict pattern would reject real licences.
+     * deliberately loose: the format is set per state rather than
+     * nationally, and a strict pattern would reject real licences. Passport is
+     * loose for the same reason across countries: 6 to 12 letters and digits
+     * covers India's A1234567 as well as the US, UK and others.
      */
     private const PATTERNS = [
         'aadhaar' => '/^[2-9][0-9]{11}$/',
         'pan' => '/^[A-Z]{5}[0-9]{4}[A-Z]$/',
         'voter_id' => '/^[A-Z]{3}[0-9]{7}$/',
         'driving_licence' => '/^[A-Z]{2}[0-9]{2}[A-Z0-9]{9,13}$/',
+        'passport' => '/^[A-Z0-9]{6,12}$/',
     ];
 
     /** Shown under the field, so a donor knows what shape is expected. */
@@ -45,6 +50,7 @@ class IdentityProof
         'pan' => 'ABCDE1234F',
         'voter_id' => 'ABC1234567',
         'driving_licence' => 'DL-0420110149646',
+        'passport' => 'A1234567',
     ];
 
     private const MAX_LENGTHS = [
@@ -52,6 +58,7 @@ class IdentityProof
         'pan' => 10,
         'voter_id' => 10,
         'driving_licence' => 16,
+        'passport' => 12,
     ];
 
     public static function isKnownType(?string $type): bool

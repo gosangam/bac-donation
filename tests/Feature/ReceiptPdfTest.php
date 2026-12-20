@@ -103,14 +103,24 @@ class ReceiptPdfTest extends TestCase
         $header = substr($html, 0, strpos($html, 'Donation Receipt'));
         [$left, $right] = explode('width:56%', $header, 2);
 
-        $this->assertLessThan(strpos($left, config('payments.org.phone')), strpos($left, config('payments.org.address')));
+        $this->assertLessThan(strpos($left, config('payments.org.receipt_phone')), strpos($left, config('payments.org.address')));
         $this->assertStringContainsString(config('payments.org.email'), $left);
         foreach (['PAN' => 'AAETB1234C', '80G Registration' => 'AAETB1234CF20241',
             '12A Registration' => 'AAETB1234CE20242', 'NGO DARPAN ID' => 'UP/2024/0412345'] as $label => $id) {
             $this->assertStringContainsString($label, $right);
             $this->assertStringContainsString($id, $right);
         }
-        $this->assertStringNotContainsString(config('payments.org.phone'), $right);
+        $this->assertStringNotContainsString(config('payments.org.receipt_phone'), $right);
+    }
+
+    public function test_the_receipt_prints_its_own_phone_not_the_footers(): void
+    {
+        config(['payments.org.phone' => '+91 89237 37924', 'payments.org.receipt_phone' => '+91 72170 15360']);
+
+        $html = app(ReceiptRenderer::class)->html($this->paidTransaction());
+
+        $this->assertStringContainsString('+91 72170 15360', $html);
+        $this->assertStringNotContainsString('+91 89237 37924', $html);
     }
 
     public function test_an_unset_registration_is_left_out_rather_than_printed_blank(): void

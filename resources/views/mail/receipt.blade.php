@@ -80,7 +80,7 @@
     </a>
     <div style="margin-top:18px;font:12px/1.6 Helvetica,Arial,sans-serif;color:#57606a;border-top:1px solid #d0d7de;padding-top:16px;">
       {{ $org['name'] }}@if ($org['address']) · {{ $org['address'] }}@endif<br>
-      @if ($org['phone']){{ $org['phone'] }} · @endif
+      @if ($org['receipt_phone']){{ $org['receipt_phone'] }} · @endif
       <a href="mailto:{{ $org['email'] }}" style="color:{{ $linkColor }};">{{ $org['email'] }}</a>
     </div>
     <div style="margin-top:12px;font:11px/1.5 Helvetica,Arial,sans-serif;color:#8c959f;">

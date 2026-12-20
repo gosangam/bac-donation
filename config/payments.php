@@ -4,11 +4,17 @@ return [
     'org' => [
         'name' => env('ORG_NAME', 'Braj Animal Care'),
         'email' => env('ORG_EMAIL', 'brajanimalcare@gmail.com'),
+        // The main BAC number, as the website shows it: used in the site footer.
         'phone' => env('ORG_PHONE', '+91 89237 37924'),
+        // The number printed on donation receipts and receipt emails.
+        'receipt_phone' => env('ORG_RECEIPT_PHONE', '+91 72170 15360'),
         'website' => env('ORG_WEBSITE', 'https://www.brajanimalcare.com'),
         'address' => env('ORG_ADDRESS', 'Shanti Kutir, Radharaman Ji, Vrindavan, Mathura, Uttar Pradesh 281121'),
         'logo_url' => env('ORG_LOGO_URL', 'https://www.shriradharaman.com/api/media/file/bac-logo.jpeg'),
-        'brand_color' => env('ORG_BRAND_COLOR', '#f31824'),
+        'brand_color' => env('ORG_BRAND_COLOR', '#f20d0d'),
+        // Adobe Fonts kit serving proxima-nova and adobe-garamond-pro. The kit
+        // must list this site's domain; leave blank to use the free stand-ins.
+        'adobe_fonts_kit' => env('ORG_ADOBE_FONTS_KIT'),
         'pan' => env('ORG_PAN', ''),
         'registration_80g' => env('ORG_80G', ''),
         'registration_12a' => env('ORG_12A', ''),
@@ -32,8 +38,15 @@ return [
         'min' => (int) env('ONE_OFF_MIN', 100),        // minor units
         'max' => (int) env('ONE_OFF_MAX', 100000000),
         // Minor units. `presets` is the domestic ladder; per-currency keys are
-        // looked up as presets_<CODE> and fall back to it when absent.
-        'presets' => [50000, 100000, 250000, 500000],          // Rs 500 - Rs 5,000
+        // looked up as presets_<CODE> and fall back to it when absent. A preset
+        // is a bare amount, or an amount with the title and description the
+        // main website's contribute page gives it.
+        'presets' => [
+            ['amount' => 250000, 'title' => 'Milk for Dogs', 'description' => 'Milk for Dogs'],
+            ['amount' => 550000, 'title' => 'Paneer for Dogs', 'description' => 'Paneer for Dogs'],
+            ['amount' => 750000, 'title' => 'Dogs and Monkeys', 'description' => 'Paneer for Dogs and fruits for Monkeys'],
+            ['amount' => 900000, 'title' => 'Dogs Monkeys and Cows', 'description' => 'Paneer for Dogs, fruits for Monkeys, chaara for Cows'],
+        ],
         'presets_USD' => [1000, 2500, 5000, 10000],            // $10 - $100
     ],
 

@@ -1,8 +1,9 @@
 {{-- Identity proof: a type, and a number whose format depends on it.
 
-     The four types are the ones Form 10BD accepts, which is why a rupee
-     donation cannot be taken without one — the trust files the donor's ID
-     against the receipt. Used by both the checkout and the profile.
+     The types are ones Form 10BD accepts, which is why a rupee donation
+     cannot be taken without one — the trust files the donor's ID against the
+     receipt. Passport covers overseas donors. Used by the checkout and the
+     profile.
 
      Expects: $type, $number, $required, and optionally $label — the checkout
      frames this with its own heading, where a second "Identity proof" would

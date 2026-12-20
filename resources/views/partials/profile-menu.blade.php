@@ -13,9 +13,9 @@
 <div class="relative hidden sm:block" data-profile-menu>
   <button type="button" data-profile-toggle aria-haspopup="menu" aria-expanded="false"
           aria-controls="profile-menu" aria-label="Account menu for {{ $user->name }}"
-          class="flex items-center gap-1.5 rounded-full p-0.5 pr-1.5 text-stone-600 hover:text-primary
-                 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-    <span class="grid h-9 w-9 place-items-center rounded-full bg-primary text-accent text-sm font-semibold">
+          class="flex items-center gap-1.5 rounded-full p-0.5 pr-1.5 text-white/85 hover:text-white
+                 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+    <span class="grid h-9 w-9 place-items-center rounded-full bg-accent text-ink text-sm font-semibold">
       {{ $initials ?: '?' }}
     </span>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"

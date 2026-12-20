@@ -7,23 +7,21 @@
   <title>@yield('title', 'Dashboard') · {{ config('payments.org.name') }}</title>
   @include('partials.theme-head')
 </head>
-<body class="min-h-full bg-white font-sans text-ink antialiased">
+<body class="min-h-full bg-white font-serif text-ink antialiased">
 <div class="min-h-screen flex flex-col">
   @guest
-  <nav class="sticky top-0 z-40 border-b border-line/70 bg-white/90 backdrop-blur">
+  <nav class="relative z-40 bg-primary font-nav text-white">
     <div class="mx-auto flex h-[84px] max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-      <a href="{{ route('checkout.choose') }}" aria-label="{{ config('payments.org.name') }}"
-         class="flex min-w-0 items-center gap-2.5">
-        {{-- Name is dropped on the narrowest screens, where it squeezes the actions. --}}
-        @include('partials.brand', ['nameVisibility' => 'hidden sm:flex'])
+      <a href="{{ route('checkout.choose') }}" class="flex min-w-0 items-center">
+        @include('partials.brand')
       </a>
       <div class="flex shrink-0 items-center gap-4 text-sm sm:gap-6">
-        <a href="{{ route('login') }}" class="whitespace-nowrap text-stone-600 hover:text-primary">
+        <a href="{{ route('login') }}" class="whitespace-nowrap font-semibold uppercase tracking-wide">
           <span class="hidden sm:inline">My donations</span>
           <span class="sm:hidden">Sign in</span>
         </a>
         @unless (request()->routeIs('checkout.choose'))
-          <a href="{{ route('checkout.choose') }}" class="btn-primary !px-4 !py-2.5">Donate</a>
+          <a href="{{ route('checkout.choose') }}" class="btn-secondary !px-4 !py-2.5">Donate</a>
         @endunless
       </div>
     </div>
@@ -33,12 +31,12 @@
   @auth
   {{-- Solid, not blurred: backdrop-filter would make this nav the containing
        block for the fixed mobile drawer inside it, trapping the drawer here. --}}
-  <nav class="sticky top-0 z-40 border-b border-line/70 bg-stone-50">
+  <nav class="relative z-40 bg-primary font-nav text-white">
     <div class="max-w-6xl mx-auto px-4 sm:px-6">
-      <div class="flex items-center gap-3 sm:gap-6 h-14 sm:h-16">
+      <div class="flex items-center gap-3 sm:gap-6 h-16 sm:h-[72px]">
         <a href="{{ route(auth()->user()->is_admin ? 'admin.index' : 'dashboard') }}"
-           aria-label="{{ config('payments.org.name') }}" class="flex items-center gap-2.5 shrink-0 min-w-0">
-          @include('partials.brand', ['nameVisibility' => 'hidden md:flex'])
+           class="flex items-center shrink-0 min-w-0">
+          @include('partials.brand')
         </a>
 
         {{-- Inline on desktop; on mobile the links move to their own row below so

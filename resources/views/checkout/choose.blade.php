@@ -36,7 +36,12 @@
   $kind = ($oldKind === 'plan' && $hasMonthly && $plans->contains('slug', old('plan'))) ? 'plan' : 'one_off';
   $selectedPlan = $kind === 'plan' ? old('plan') : null;
   // Presets are minor units; old('amount') is too, since that is what is posted.
-  $selectedAmount = $oldKind ? (int) old('amount') : ($presets[1] ?? $presets[0] ?? null);
+  $presetAmounts = array_column($presets, 'amount');
+  $defaultAmount = $presetAmounts[1] ?? $presetAmounts[0] ?? null;
+  $selectedAmount = $oldKind ? (int) old('amount') : $defaultAmount;
+  // Titled presets (the contribute page's feeding options) get cards like the
+  // monthly plans; bare amounts stay a compact row of buttons.
+  $presetsHaveTitles = collect($presets)->contains(fn ($preset) => filled($preset['title']));
 
   $needsId = $currency === 'INR';
   $dedicationType = old('dedication_type', '');
@@ -45,7 +50,7 @@
 @endphp
 
 @section('landing')
-  <section class="bg-gradient-to-b from-blush to-white">
+  <section>
     <div class="mx-auto max-w-2xl px-4 pb-14 pt-8 sm:px-6 sm:pt-12">
       <div class="text-center">
         <h1 class="text-3xl font-semibold leading-tight tracking-[-0.02em] sm:text-4xl">
@@ -91,7 +96,7 @@
         {{-- Progress --}}
         <div class="border-b border-line bg-stone-50/60 px-5 py-4 sm:px-8">
           <ol class="grid grid-cols-4 gap-2 text-xs font-medium text-stone-400" aria-label="Progress">
-            @foreach (['Amount', 'You', 'Receipt', 'Pay'] as $index => $label)
+            @foreach (['Amount', 'Your details', 'Receipt', 'Pay'] as $index => $label)
               <li data-progress="{{ $index + 1 }}">
                 <span class="block h-1 rounded-full bg-line transition-colors" data-progress-bar></span>
                 <span class="mt-1.5 block" data-progress-label>{{ $index + 1 }}. {{ $label }}</span>
@@ -116,14 +121,32 @@
             @endif
 
             <div data-panel="one_off" class="space-y-4">
-              <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                @foreach ($presets as $preset)
-                  <button type="button" data-preset="{{ $preset }}"
-                          class="rounded-[3px] border border-line px-3 py-3 text-sm font-semibold transition hover:border-primary">
-                    {{ $money($preset) }}
-                  </button>
-                @endforeach
-              </div>
+              @if ($presetsHaveTitles)
+                <div class="grid gap-3 sm:grid-cols-2">
+                  @foreach ($presets as $preset)
+                    <button type="button" data-preset="{{ $preset['amount'] }}"
+                            class="rounded-[3px] border border-line p-4 text-left transition hover:border-primary">
+                      @if ($preset['title'])
+                        <span class="block text-sm font-medium text-primary">{{ $preset['title'] }}</span>
+                      @endif
+                      <span class="mt-1 block text-2xl font-semibold tracking-[-0.02em]">{{ $money($preset['amount']) }}</span>
+                      {{-- Several of the contribute page's descriptions just repeat the title. --}}
+                      @if ($preset['description'] && $preset['description'] !== $preset['title'])
+                        <span class="mt-2 block text-sm leading-snug text-stone-600">{{ $preset['description'] }}</span>
+                      @endif
+                    </button>
+                  @endforeach
+                </div>
+              @else
+                <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  @foreach ($presets as $preset)
+                    <button type="button" data-preset="{{ $preset['amount'] }}"
+                            class="rounded-[3px] border border-line px-3 py-3 text-sm font-semibold transition hover:border-primary">
+                      {{ $money($preset['amount']) }}
+                    </button>
+                  @endforeach
+                </div>
+              @endif
               <div>
                 <label for="custom-amount" class="field-label">Or enter an amount</label>
                 <div class="relative">
@@ -133,6 +156,7 @@
                   <input id="custom-amount" type="text" inputmode="decimal" autocomplete="off"
                          placeholder="{{ $currency === 'INR' ? '1000' : '25' }}" class="field !pl-7">
                 </div>
+                <p class="mt-1.5 text-xs text-stone-500">Any contribution will help us sustain the seva.</p>
               </div>
             </div>
 
@@ -158,7 +182,7 @@
             </p>
           </fieldset>
 
-          {{-- ── 2 · You ──────────────────────────────────────────────── --}}
+          {{-- ── 2 · Your details ─────────────────────────────────────── --}}
           <fieldset data-step="2" class="space-y-5" hidden>
             <legend class="text-xl font-semibold" tabindex="-1">Who is giving?</legend>
 
@@ -182,7 +206,8 @@
               <div>
                 <label for="{{ $field }}" class="field-label">{{ $label }}</label>
                 <input id="{{ $field }}" type="{{ $type }}" name="{{ $field }}" value="{{ old($field, $value) }}"
-                       autocomplete="{{ $autocomplete }}" required class="field">
+                       autocomplete="{{ $autocomplete }}" required
+                       @if ($type === 'tel') pattern="{{ \App\Rules\PhoneNumber::BROWSER_PATTERN }}" inputmode="tel" title="Digits only, e.g. +91 98765 43210" @endif class="field">
                 @error($field)<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
               </div>
             @endforeach
@@ -339,7 +364,7 @@
         const currency = form.dataset.currency;
         const limits = @json($limits);
         const gatewayKeys = @json($gatewayKeys);
-        const defaultAmount = @json($presets[1] ?? $presets[0] ?? null);
+        const defaultAmount = @json($defaultAmount);
         const DRAFT = 'give.draft';
 
         const fields = {
@@ -357,7 +382,7 @@
         let current = 1;
 
         // ── Step 1: what is being given ────────────────────────────────
-        const on = 'border-primary bg-soft ring-1 ring-primary';
+        const on = 'border-primary ring-1 ring-primary';
         const toggle = (el, active, classes) =>
           classes.split(' ').forEach((c) => el.classList.toggle(c, active));
 
