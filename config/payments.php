@@ -9,7 +9,10 @@ return [
         // The number printed on donation receipts and receipt emails.
         'receipt_phone' => env('ORG_RECEIPT_PHONE', '+91 72170 15360'),
         'website' => env('ORG_WEBSITE', 'https://www.brajanimalcare.com'),
+        // The registered office: printed on receipts and in the site footer.
         'address' => env('ORG_ADDRESS', 'Shanti Kutir, Radharaman Ji, Vrindavan, Mathura, Uttar Pradesh 281121'),
+        // Where the team works and animals are cared for: shown in the site footer.
+        'work_address' => env('ORG_WORK_ADDRESS', 'Braj Animal Care, Bhakti Dhama, Iskcon Temple Gali (Dandi Ashram), behind ISKCON Temple, Raman Reiti, Vrindavan, Mathura, Uttar Pradesh 281121'),
         'logo_url' => env('ORG_LOGO_URL', 'https://www.shriradharaman.com/api/media/file/bac-logo.jpeg'),
         'brand_color' => env('ORG_BRAND_COLOR', '#f20d0d'),
         // Adobe Fonts kit serving proxima-nova and adobe-garamond-pro. The kit

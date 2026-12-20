@@ -77,19 +77,21 @@ class DonationPageTest extends TestCase
             ->assertDontSee('data-plan="monthly-seva"', false);
     }
 
-    public function test_the_footer_shows_the_main_number_and_no_address(): void
+    public function test_the_footer_shows_the_emergency_number_and_both_offices(): void
     {
         config([
             'payments.org.phone' => '+91 89237 37924',
             'payments.org.receipt_phone' => '+91 72170 15360',
             'payments.org.address' => 'Shanti Kutir, Radharaman Ji, Vrindavan',
+            'payments.org.work_address' => 'Bhakti Dhama, Raman Reiti, Vrindavan',
         ]);
 
         $this->get('/')
             ->assertOk()
-            ->assertSee('+91 89237 37924')
+            ->assertSeeInOrder(['Emergency', '+91 89237 37924'])
             ->assertDontSee('+91 72170 15360')
-            ->assertDontSee('Shanti Kutir');
+            ->assertSeeInOrder(['Work office', 'Bhakti Dhama, Raman Reiti, Vrindavan'])
+            ->assertSeeInOrder(['Registered office', 'Shanti Kutir, Radharaman Ji, Vrindavan']);
     }
 
     private function plan(string $slug, string $interval, bool $active = true): Plan
