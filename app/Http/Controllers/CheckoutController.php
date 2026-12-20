@@ -31,10 +31,10 @@ class CheckoutController extends Controller
         $currency = Currency::resolve($request);
 
         // A plan with no price in this currency cannot be bought in it, so
-        // showing it would only lead to a dead end. The page offers plans under
-        // "Every month", so a plan billed on any other cycle stays off it.
+        // showing it would only lead to a dead end. The page has an "Every
+        // month" and an "Every year" tab, so a plan on any other cycle stays off it.
         $plans = Plan::where('is_active', true)->orderBy('sort_order')->get()
-            ->filter(fn (Plan $plan) => $plan->isMonthly() && $plan->offeredIn($currency))->values();
+            ->filter(fn (Plan $plan) => $plan->givingCycle() !== null && $plan->offeredIn($currency))->values();
 
         // Which gateways can take each choice. The form is one page, so the
         // payment step cannot ask the server once the donor has picked.

@@ -31,9 +31,15 @@
     if ($errors->hasAny($fields)) { $startStep = $number; break; }
   }
 
-  $hasMonthly = $plans->isNotEmpty();
+  // One tab per billing cycle that has a plan: "Every year" appears only once
+  // an active yearly plan exists.
+  $plansByCycle = $plans->groupBy(fn ($plan) => $plan->givingCycle());
+  $tabs = ['one_off' => 'Give once'] + array_filter([
+    'monthly' => $plansByCycle->has('monthly') ? 'Every month' : null,
+    'yearly' => $plansByCycle->has('yearly') ? 'Every year' : null,
+  ]);
   $oldKind = old('kind');
-  $kind = ($oldKind === 'plan' && $hasMonthly && $plans->contains('slug', old('plan'))) ? 'plan' : 'one_off';
+  $kind = ($oldKind === 'plan' && $plans->contains('slug', old('plan'))) ? 'plan' : 'one_off';
   $selectedPlan = $kind === 'plan' ? old('plan') : null;
   // Presets are minor units; old('amount') is too, since that is what is posted.
   $presetAmounts = array_column($presets, 'amount');
@@ -111,10 +117,11 @@
           <fieldset data-step="1" class="space-y-5">
             <legend class="text-xl font-semibold" tabindex="-1">How would you like to give?</legend>
 
-            @if ($hasMonthly)
-              <div class="grid grid-cols-2 gap-1 rounded-[3px] bg-stone-100 p-1" role="group" aria-label="Frequency">
-                @foreach (['one_off' => 'Give once', 'plan' => 'Every month'] as $value => $label)
-                  <button type="button" data-kind="{{ $value }}"
+            @if (count($tabs) > 1)
+              <div @class(['grid gap-1 rounded-[3px] bg-stone-100 p-1', 'grid-cols-2' => count($tabs) === 2, 'grid-cols-3' => count($tabs) === 3])
+                   role="group" aria-label="Frequency">
+                @foreach ($tabs as $value => $label)
+                  <button type="button" data-tab="{{ $value }}"
                           class="rounded-[2px] px-3 py-2.5 text-sm font-semibold transition">{{ $label }}</button>
                 @endforeach
               </div>
@@ -160,10 +167,11 @@
               </div>
             </div>
 
-            @if ($hasMonthly)
-              <div data-panel="plan" class="grid gap-3 sm:grid-cols-2" hidden>
-                @foreach ($plans as $plan)
-                  <button type="button" data-plan="{{ $plan->slug }}" data-plan-amount="{{ $plan->amountFor($currency) }}"
+            @foreach ($plansByCycle as $cycle => $cyclePlans)
+              <div data-panel="{{ $cycle }}" class="grid gap-3 sm:grid-cols-2" hidden>
+                @foreach ($cyclePlans as $plan)
+                  <button type="button" data-plan="{{ $plan->slug }}" data-plan-cycle="{{ $cycle }}"
+                          data-plan-amount="{{ $plan->amountFor($currency) }}"
                           class="rounded-[3px] border border-line p-4 text-left transition hover:border-primary">
                     <span class="block text-sm font-medium text-primary">{{ $plan->name }}</span>
                     <span class="mt-1 block text-2xl font-semibold tracking-[-0.02em]">{{ $plan->amountFormattedIn($currency) }}</span>
@@ -174,7 +182,7 @@
                   </button>
                 @endforeach
               </div>
-            @endif
+            @endforeach
 
             <p class="min-h-[1.25rem] text-sm text-red-600" data-step-error role="alert">
               @error('amount'){{ $message }}@enderror
@@ -380,6 +388,11 @@
           { style: 'currency', currency }).format(minor / limits.divisor);
 
         let current = 1;
+        // Which tab is open: one_off, monthly or yearly. The form posts only
+        // kind and plan; the tab is the plan's billing cycle, kept for display.
+        let tab = 'one_off';
+        const cycleOf = (slug) => form.querySelector(`[data-plan="${slug}"]`)?.dataset.planCycle || null;
+        const cycleWords = { monthly: ['Every month', 'monthly'], yearly: ['Every year', 'yearly'] };
 
         // ── Step 1: what is being given ────────────────────────────────
         const on = 'border-primary ring-1 ring-primary';
@@ -390,24 +403,27 @@
           const kind = fields.kind.value;
           const amount = Number(fields.amount.value) || 0;
 
-          form.querySelectorAll('[data-kind]').forEach((b) => {
-            const active = b.dataset.kind === kind;
+          form.querySelectorAll('[data-tab]').forEach((b) => {
+            const active = b.dataset.tab === tab;
             toggle(b, active, 'bg-white text-primary shadow-sm');
             toggle(b, !active, 'text-stone-600');
           });
-          form.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== kind; });
+          form.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== tab; });
           form.querySelectorAll('[data-preset]').forEach((b) =>
             toggle(b, kind === 'one_off' && Number(b.dataset.preset) === amount, on));
           form.querySelectorAll('[data-plan]').forEach((b) =>
             toggle(b, kind === 'plan' && b.dataset.plan === fields.plan.value, on));
         }
 
-        function setKind(kind) {
+        function setTab(next) {
           const previous = fields.kind.value;
-          fields.kind.value = kind;
-          if (kind === 'plan') {
-            const first = form.querySelector('[data-plan]');
-            const chosen = form.querySelector(`[data-plan="${fields.plan.value}"]`) || first;
+          tab = next;
+          fields.kind.value = next === 'one_off' ? 'one_off' : 'plan';
+          if (next !== 'one_off') {
+            // Keep the chosen plan if it is on this tab, else take the tab's first.
+            const panel = form.querySelector(`[data-panel="${next}"]`);
+            const chosen = (fields.plan.value && panel.querySelector(`[data-plan="${fields.plan.value}"]`))
+              || panel.querySelector('[data-plan]');
             if (chosen) selectPlan(chosen);
           } else {
             fields.plan.value = '';
@@ -426,8 +442,8 @@
           paintAmount();
         }
 
-        form.querySelectorAll('[data-kind]').forEach((b) =>
-          b.addEventListener('click', () => { clearError(); setKind(b.dataset.kind); }));
+        form.querySelectorAll('[data-tab]').forEach((b) =>
+          b.addEventListener('click', () => { clearError(); setTab(b.dataset.tab); }));
         form.querySelectorAll('[data-plan]').forEach((b) =>
           b.addEventListener('click', () => { clearError(); selectPlan(b); }));
         form.querySelectorAll('[data-preset]').forEach((b) =>
@@ -452,7 +468,7 @@
           const amount = Number(fields.amount.value);
 
           if (fields.kind.value === 'plan') {
-            if (!fields.plan.value) { stepError.textContent = 'Choose a monthly plan.'; return false; }
+            if (!fields.plan.value) { stepError.textContent = 'Choose a plan.'; return false; }
             return true;
           }
           if (!amount) { stepError.textContent = 'Choose or enter an amount.'; return false; }
@@ -497,12 +513,12 @@
         function selectedGateway() { return form.querySelector('[name="gateway"]:checked'); }
 
         function paintSummary() {
-          const monthly = fields.kind.value === 'plan';
+          const words = fields.kind.value === 'plan' ? cycleWords[cycleOf(fields.plan.value)] : null;
           const amount = format(Number(fields.amount.value));
 
-          form.querySelector('[data-summary-kind]').textContent = monthly ? 'Every month' : 'One-time gift';
+          form.querySelector('[data-summary-kind]').textContent = words ? words[0] : 'One-time gift';
           form.querySelector('[data-summary-amount]').textContent = amount;
-          submitButton.textContent = monthly ? `Donate ${amount} monthly` : `Donate ${amount}`;
+          submitButton.textContent = words ? `Donate ${amount} ${words[1]}` : `Donate ${amount}`;
         }
 
         // ── Moving between steps ───────────────────────────────────────
@@ -618,7 +634,7 @@
           custom.value = String(Number(fields.amount.value) / limits.divisor);
         }
 
-        setKind(fields.kind.value);
+        setTab(fields.kind.value === 'plan' ? (cycleOf(fields.plan.value) || 'one_off') : 'one_off');
         show(start, false);
       })();
     </script>

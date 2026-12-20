@@ -57,10 +57,29 @@ class Plan extends Model
         return $amount === null ? null : Money::format($amount, strtoupper($currency));
     }
 
-    /** Billed once a month: the only cycle the donation page's "Every month" tab offers. */
+    /** Billed once a month: what the donation page's "Every month" tab offers. */
     public function isMonthly(): bool
     {
         return $this->interval === 'monthly' && (int) $this->interval_count === 1;
+    }
+
+    /** Billed once a year: what the donation page's "Every year" tab offers. */
+    public function isYearly(): bool
+    {
+        return $this->interval === 'yearly' && (int) $this->interval_count === 1;
+    }
+
+    /**
+     * Which donation-page tab offers this plan, or null for a cycle the page
+     * has no tab for (weekly, every three months…).
+     */
+    public function givingCycle(): ?string
+    {
+        return match (true) {
+            $this->isMonthly() => 'monthly',
+            $this->isYearly() => 'yearly',
+            default => null,
+        };
     }
 
     /** The plan's id inside one gateway, or null if it has not been created there. */

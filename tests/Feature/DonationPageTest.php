@@ -92,21 +92,48 @@ class DonationPageTest extends TestCase
             ->assertDontSee('Shanti Kutir');
     }
 
-    public function test_a_yearly_plan_is_not_offered_among_the_monthly_ones(): void
+    private function plan(string $slug, string $interval, bool $active = true): Plan
     {
-        Plan::create([
-            'name' => 'Monthly Seva', 'slug' => 'monthly-500', 'amount' => 50000, 'currency' => 'INR',
-            'interval' => 'monthly', 'interval_count' => 1, 'is_active' => true,
+        return Plan::create([
+            'name' => ucfirst($interval).' plan', 'slug' => $slug, 'amount' => 50000, 'currency' => 'INR',
+            'interval' => $interval, 'interval_count' => 1, 'is_active' => $active,
         ]);
-        Plan::create([
-            'name' => 'Annual Patron', 'slug' => 'yearly-12000', 'amount' => 1200000, 'currency' => 'INR',
-            'interval' => 'yearly', 'interval_count' => 1, 'is_active' => true,
-        ]);
+    }
 
-        $this->get('/')
-            ->assertSee('data-plan="monthly-500"', false)
-            ->assertDontSee('data-plan="yearly-12000"', false)
-            ->assertDontSee('Annual Patron');
+    public function test_a_yearly_plan_gets_its_own_tab_apart_from_the_monthly_ones(): void
+    {
+        $this->plan('monthly-500', 'monthly');
+        $this->plan('yearly-12000', 'yearly');
+
+        $page = $this->get('/')->assertOk()
+            ->assertSee('data-tab="monthly"', false)
+            ->assertSee('data-tab="yearly"', false)
+            ->assertSee('Every year');
+
+        $html = $page->getContent();
+        $this->assertStringContainsString('data-plan="yearly-12000" data-plan-cycle="yearly"', $html);
+        $this->assertStringContainsString('data-plan="monthly-500" data-plan-cycle="monthly"', $html);
+
+        // Each plan sits in its own cycle's panel.
+        $monthlyPanel = substr($html, strpos($html, 'data-panel="monthly"'), strpos($html, 'data-panel="yearly"') - strpos($html, 'data-panel="monthly"'));
+        $this->assertStringNotContainsString('yearly-12000', $monthlyPanel);
+    }
+
+    public function test_there_is_no_yearly_tab_without_an_active_yearly_plan(): void
+    {
+        $this->plan('monthly-500', 'monthly');
+        $this->plan('yearly-12000', 'yearly', active: false);
+
+        $this->get('/')->assertOk()
+            ->assertSee('data-tab="monthly"', false)
+            ->assertDontSee('data-tab="yearly"', false);
+    }
+
+    public function test_a_plan_on_a_cycle_with_no_tab_is_left_off(): void
+    {
+        $this->plan('weekly-100', 'weekly');
+
+        $this->get('/')->assertOk()->assertDontSee('data-plan="weekly-100"', false);
     }
 
     public function test_titled_one_off_amounts_show_their_title_and_description(): void
